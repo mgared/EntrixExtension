@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14509b">
+<title>Package walk</title>
+
+<!--
+  The walking half of the package room audit.
+
+  This page holds nothing about any building. The floors, the unit ranges,
+  the section order and the counts to compare against all arrive in the part
+  of the link after the "#", which a browser never sends to a server. Open it
+  without one and it has nothing to show.
+
+  Everything after that is offline: the counting, the comparison and the code
+  at the end all happen on the phone.
+-->
+
+<style>
+  :root {
+    --ground: #eef1f6;
+    --paper: #fff;
+    --sunk: #f4f6fa;
+    --ink: #121820;
+    --ink-soft: #5c6676;
+    --ink-faint: #8d96a4;
+    --rule: #d8dee8;
+    --accent: #14509b;
+    --accent-ink: #fff;
+    --accent-soft: #e6eefa;
+    --good: #2f6b38;
+    --good-soft: #e9f4ec;
+    --alert: #c0392b;
+    --alert-soft: #fdeceb;
+    --radius: 14px;
+    --bar: 60px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #0c1118;
+      --paper: #161d27;
+      --sunk: #1b232e;
+      --ink: #e8edf4;
+      --ink-soft: #a5b0bf;
+      --ink-faint: #76828f;
+      --rule: #2b3542;
+      --accent: #4d8ae0;
+      --accent-ink: #fff;
+      --accent-soft: #1a2940;
+      --good: #8ac795;
+      --good-soft: #1a2a20;
+      --alert: #f08379;
+      --alert-soft: #331f1e;
+    }
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: contain;
+  }
+  /* Nothing on this page is text anyone needs to select, and a stray
+     selection during a long press is pure friction. */
+  body, button { user-select: none; -webkit-user-select: none; }
+
+  /* ---------- chrome ---------- */
+  .bar {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--paper); border-bottom: 1px solid var(--rule);
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .bar .who { flex: 1; min-width: 0; }
+  .bar h1 {
+    margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .bar .sub { font-size: .76rem; color: var(--ink-faint); margin-top: 1px; }
+  .progress { height: 3px; background: var(--rule); }
+  .progress i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+
+  main { padding: 16px 12px calc(28px + env(safe-area-inset-bottom)); max-width: 620px; margin: 0 auto; }
+
+  button {
+    font: inherit; cursor: pointer; border-radius: 11px;
+    border: 1px solid var(--rule); background: var(--paper); color: var(--ink);
+    padding: 11px 16px; font-weight: 600; touch-action: manipulation;
+  }
+  button.go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button.big { width: 100%; padding: 17px; font-size: 1.06rem; border-radius: var(--radius); }
+  button.quiet { background: none; border-color: transparent; color: var(--ink-soft); font-weight: 500; }
+  button:disabled { opacity: .45; }
+  button.wide { width: 100%; }
+
+  .panel {
+    background: var(--paper); border: 1px solid var(--rule);
+    border-radius: var(--radius); padding: 18px; margin-bottom: 14px;
+  }
+  .panel h2 { margin: 0 0 8px; font-size: 1.06rem; }
+  .panel p { margin: 0 0 12px; color: var(--ink-soft); font-size: .94rem; }
+  .panel p:last-child { margin-bottom: 0; }
+  .lede { font-size: .95rem; color: var(--ink-soft); margin: 0 0 14px; }
+  .note { border-radius: 11px; padding: 12px 14px; font-size: .9rem; margin-bottom: 14px; }
+  .note.warn { background: #fff54d; color: #121820; }
+  .note.bad { background: var(--alert-soft); color: var(--alert); border: 1px solid currentColor; }
+  .note.good { background: var(--good-soft); color: var(--good); border: 1px solid currentColor; }
+
+  /* ---------- floor cards ---------- */
+  .cards { display: grid; gap: 10px; }
+  .card {
+    display: flex; align-items: center; gap: 14px; text-align: left;
+    padding: 15px 16px; border-radius: var(--radius);
+    border: 1px solid var(--rule); background: var(--paper); width: 100%;
+  }
+  .card .dot { width: 12px; height: 38px; border-radius: 6px; flex: none; background: var(--tint); }
+  .card .name { flex: 1; font-weight: 600; }
+  .card .count {
+    font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.05rem;
+    min-width: 34px; text-align: right; color: var(--ink-faint);
+  }
+  .card[data-has="yes"] { border-color: var(--tint); background: var(--sunk); }
+  .card[data-has="yes"] .count { color: var(--ink); }
+
+  /* ---------- the unit grid ---------- */
+  .grid { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 7px; }
+  .cell {
+    /* Height is set outright rather than with aspect-ratio: at six columns
+       on a narrow phone, a ratio wide enough to keep the touch target tall
+       pushes the grid past the edge of the screen. */
+    position: relative; min-height: 56px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 11px; border: 1px solid var(--rule); background: var(--paper);
+    font-variant-numeric: tabular-nums; font-size: .95rem; font-weight: 600;
+    color: var(--ink-soft); padding: 0;
+  }
+  .cell[data-n]:not([data-n="0"]) {
+    background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+    font-weight: 700;
+  }
+  .cell .n {
+    position: absolute; right: 4px; bottom: 3px;
+    font-size: .74rem; font-weight: 700; opacity: .92;
+  }
+  /* Top right, away from where the digits sit, so it never covers the unit
+     number it belongs to. */
+  .cell .minus {
+    position: absolute; top: -1px; right: -1px; width: 26px; height: 26px;
+    border-radius: 0 11px 0 11px; border: none; padding: 0;
+    background: rgba(0, 0, 0, .28); color: #fff;
+    font-size: 1rem; font-weight: 700; line-height: 1;
+    display: none; align-items: center; justify-content: center;
+  }
+  .cell .n { left: 5px; right: auto; }
+  /* Drop the number a touch once the corner button appears, so the two
+     never sit on top of each other. */
+  .cell[data-n]:not([data-n="0"]) .label { transform: translateY(4px); }
+  .cell[data-n]:not([data-n="0"]) .minus { display: flex; }
+  .cell:active { transform: scale(.95); }
+  .cell.bump { animation: bump .18s; }
+  @keyframes bump { 50% { transform: scale(1.09); } }
+
+  .totals {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin: 16px 0 10px; font-size: .86rem; color: var(--ink-faint);
+  }
+  .totals b { font-size: 1.5rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .stack { display: grid; gap: 10px; margin-top: 16px; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+
+  /* ---------- the result ---------- */
+  .score { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 16px; }
+  .score div { background: var(--sunk); border: 1px solid var(--rule); border-radius: 12px; padding: 12px 10px; text-align: center; }
+  .score b { display: block; font-size: 1.7rem; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .score span { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint); }
+  .score .rm b { color: var(--alert); }
+  .score .ad b { color: var(--accent); }
+
+  .code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 1.32rem; font-weight: 600; letter-spacing: .06em;
+    background: var(--sunk); border: 2px solid var(--accent); border-radius: 12px;
+    padding: 15px; text-align: center; word-break: break-word; line-height: 1.7;
+    user-select: all; -webkit-user-select: all; margin-bottom: 12px;
+  }
+  .qrbox { background: #fff; padding: 12px; border-radius: 12px; margin: 0 auto 12px; line-height: 0; width: fit-content; }
+  .qrbox svg { display: block; width: 100%; height: auto; }
+  table.diff { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: 6px; }
+  table.diff th { text-align: left; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint); padding: 6px 4px; }
+  table.diff td { padding: 7px 4px; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+  table.diff td.rm { color: var(--alert); font-weight: 600; }
+  table.diff td.ad { color: var(--accent); font-weight: 600; }
+  input[type="text"] {
+    font: inherit; width: 100%; padding: 12px 14px; border-radius: 11px;
+    border: 1px solid var(--rule); background: var(--sunk); color: var(--ink);
+  }
+</style>
+
+<div class="bar">
+  <div class="who">
+    <h1 id="title">Package walk</h1>
+    <div class="sub" id="subtitle"></div>
+  </div>
+  <button id="action" class="go" hidden></button>
+</div>
+<div class="progress"><i id="bar" style="width:0"></i></div>
+<main id="app"></main>
+
+<script type="module">
+import { unpackHandoff, buildDiffCode, packResult, encodeTally } from "./payload.js";
+import { qrSvg, snapQrWidth } from "./qr.js";
+
+const app = document.getElementById("app");
+const titleEl = document.getElementById("title");
+const subEl = document.getElementById("subtitle");
+const actionEl = document.getElementById("action");
+const barEl = document.getElementById("bar");
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+const ORDINAL = (n) => ["", "1st", "2nd", "3rd"][n] || `${n}th`;
+
+let plan = null;   // what came in the link
+let walk = null;   // what has been counted
+let view = { at: 0, floor: null, done: false };
+
+/* ------------------------------------------------------------------ *
+ * Storage: a locked phone mid-walk should cost nothing.
+ * ------------------------------------------------------------------ */
+const keyFor = (id) => `apex.walk.${id}`;
+function remember() {
+  try { localStorage.setItem(keyFor(plan.id), JSON.stringify(walk)); } catch { /* private mode */ }
+}
+function recall(id) {
+  try { return JSON.parse(localStorage.getItem(keyFor(id)) || "null"); } catch { return null; }
+}
+
+/* ------------------------------------------------------------------ *
+ * Counting
+ * ------------------------------------------------------------------ */
+const unitKey = (floor, n) => `${String(floor).padStart(2, "0")}${String(n).padStart(2, "0")}`;
+const unitLabel = (floor, n) => `${floor}${String(n).padStart(2, "0")}`;
+
+const countAt = (sectionId, unit) => walk.counts[sectionId]?.[unit] || 0;
+
+function bump(sectionId, unit, by) {
+  const box = (walk.counts[sectionId] ||= {});
+  const next = Math.max(0, (box[unit] || 0) + by);
+  if (next) box[unit] = next;
+  else delete box[unit];
+  remember();
+}
+
+const sectionTotal = (sectionId) =>
+  Object.values(walk.counts[sectionId] || {}).reduce((a, b) => a + b, 0);
+
+const floorTotal = (sectionId, floor) =>
+  Object.entries(walk.counts[sectionId] || {})
+    .filter(([u]) => Number(u.slice(0, 2)) === floor)
+    .reduce((a, [, n]) => a + n, 0);
+
+const grandTotal = () =>
+  Object.keys(walk.counts).reduce((a, id) => a + sectionTotal(id), 0);
+
+/** Everything counted, pooled by unit. The shelves do not have to agree with
+    the system about where a package lives, only how many there are. */
+function pooled() {
+  const out = new Map();
+  for (const box of Object.values(walk.counts)) {
+    for (const [unit, n] of Object.entries(box)) out.set(unit, (out.get(unit) || 0) + n);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ *
+ * Keeping the screen on
+ * ------------------------------------------------------------------ */
+let lock = null;
+async function keepAwake() {
+  try { lock = await navigator.wakeLock?.request("screen"); } catch { /* unsupported or denied */ }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !view.done) keepAwake();
+});
+
+/* ------------------------------------------------------------------ *
+ * Screens
+ * ------------------------------------------------------------------ */
+function setBar(title, sub, button) {
+  titleEl.textContent = title;
+  subEl.textContent = sub || "";
+  if (button) {
+    actionEl.hidden = false;
+    actionEl.textContent = button.label;
+    actionEl.className = button.quiet ? "quiet" : "go";
+    actionEl.onclick = button.onClick;
+  } else {
+    actionEl.hidden = true;
+    actionEl.onclick = null;
+  }
+}
+
+function setProgress(fraction) {
+  barEl.style.width = `${Math.max(0, Math.min(1, fraction)) * 100}%`;
+}
+
+function screenOpen() {
+  setBar("Package walk", plan.site || "", null);
+  setProgress(0);
+  app.textContent = "";
+
+  const saved = recall(plan.id);
+  const started = saved && Object.keys(saved.counts || {}).length;
+
+  const panel = el("div", "panel");
+  panel.appendChild(el("h2", null, started ? "Carry on with this walk" : "Ready when you are"));
+  panel.appendChild(el("p", null,
+    started
+      ? `You have ${Object.values(saved.counts).reduce((a, b) => a + Object.values(b).reduce((x, y) => x + y, 0), 0)} packages counted so far. Pick up where you left off, or start the walk again from the top.`
+      : `${plan.room.sections.length} places to check, in the order they sit in the room. Tap a unit once for every package you see.`));
+  if (!started) {
+    panel.appendChild(el("p", null,
+      "What the system expects is not shown until you finish, so count what is actually on the shelf."));
+  }
+  app.appendChild(panel);
+
+  const stack = el("div", "stack");
+  const go = el("button", "go big", started ? "Carry on" : "Start the walk");
+  go.addEventListener("click", () => {
+    if (started) walk = saved;
+    view.at = started ? (saved.at || 0) : 0;
+    keepAwake();
+    screenSection();
+  });
+  stack.appendChild(go);
+
+  if (started) {
+    const fresh = el("button", "big", "Start again from the top");
+    fresh.addEventListener("click", () => {
+      if (!confirm("Throw away what you have counted and start this walk again?")) return;
+      walk = blankWalk();
+      remember();
+      view.at = 0;
+      keepAwake();
+      screenSection();
+    });
+    stack.appendChild(fresh);
+  }
+  app.appendChild(stack);
+
+  if (plan.room.skipNote) {
+    const note = el("div", "note warn");
+    note.textContent = plan.room.skipNote;
+    note.style.marginTop = "14px";
+    app.appendChild(note);
+  }
+}
+
+const blankWalk = () => ({ id: plan.id, counts: {}, at: 0, startedAt: new Date().toISOString() });
+
+function screenSection() {
+  const sections = plan.room.sections;
+  const section = sections[view.at];
+  view.floor = null;
+  walk.at = view.at;
+  remember();
+
+  const last = view.at === sections.length - 1;
+  setBar(section.label, `${section.note ? `${section.note} · ` : ""}${view.at + 1} of ${sections.length}`, {
+    label: last ? "Finish" : "Next",
+    onClick: () => {
+      if (last) screenConfirm();
+      else { view.at += 1; screenSection(); }
+    },
+  });
+  setProgress(view.at / sections.length);
+  app.textContent = "";
+
+  if (section.kind === "anyFloor") {
+    app.appendChild(el("p", "lede",
+      "A package for any floor can be here. Pick the floor it is labelled for, then tap the unit."));
+    const cards = el("div", "cards");
+    for (const { floor } of plan.room.floors) {
+      const n = floorTotal(section.id, floor);
+      const card = el("button", "card");
+      card.dataset.has = n ? "yes" : "no";
+      card.style.setProperty("--tint", `hsl(${(floor - 2) * 34} 62% 48%)`);
+      card.appendChild(el("span", "dot"));
+      card.appendChild(el("span", "name", `${ORDINAL(floor)} floor`));
+      card.appendChild(el("span", "count", n ? String(n) : ""));
+      card.addEventListener("click", () => { view.floor = floor; screenGrid(section, floor, true); });
+      cards.appendChild(card);
+    }
+    app.appendChild(cards);
+    app.appendChild(runningTotal(sectionTotal(section.id), "counted here"));
+  } else {
+    screenGridInto(app, section, section.floor);
+  }
+
+  if (view.at > 0) {
+    const back = el("button", "quiet wide", "Back to the section before");
+    back.style.marginTop = "14px";
+    back.addEventListener("click", () => { view.at -= 1; screenSection(); });
+    app.appendChild(back);
+  }
+}
+
+function runningTotal(n, label) {
+  const box = el("div", "totals");
+  const left = el("div");
+  left.appendChild(el("b", null, String(n)));
+  left.appendChild(document.createTextNode(` ${label}`));
+  box.appendChild(left);
+  box.appendChild(el("div", null, `${grandTotal()} on the walk so far`));
+  return box;
+}
+
+/** The grid as its own screen, reached from a floor card. */
+function screenGrid(section, floor) {
+  setBar(`${ORDINAL(floor)} floor`, section.label, {
+    label: "Done",
+    onClick: () => screenSection(),
+  });
+  app.textContent = "";
+  screenGridInto(app, section, floor);
+  const back = el("button", "quiet wide", `Back to ${section.label}`);
+  back.style.marginTop = "14px";
+  back.addEventListener("click", () => screenSection());
+  app.appendChild(back);
+}
+
+function screenGridInto(host, section, floor) {
+  const spec = plan.room.floors.find((f) => f.floor === floor);
+  if (!spec) { host.appendChild(el("p", "lede", "That floor is not in this room.")); return; }
+
+  const columns = spec.to > 26 ? 6 : 5;
+  const grid = el("div", "grid");
+  grid.style.setProperty("--cols", String(columns));
+
+  const totals = runningTotal(section.kind === "anyFloor" ? floorTotal(section.id, floor) : sectionTotal(section.id),
+    section.kind === "anyFloor" ? `on the ${ORDINAL(floor)} floor here` : "counted here");
+
+  const refresh = () => {
+    const shown = section.kind === "anyFloor" ? floorTotal(section.id, floor) : sectionTotal(section.id);
+    totals.firstChild.firstChild.textContent = String(shown);
+    totals.lastChild.textContent = `${grandTotal()} on the walk so far`;
+  };
+
+  for (let n = spec.from; n <= spec.to; n += 1) {
+    const unit = unitKey(floor, n);
+    const cell = el("button", "cell");
+    cell.dataset.n = String(countAt(section.id, unit));
+    cell.setAttribute("aria-label", `Unit ${unitLabel(floor, n)}`);
+
+    const minus = el("button", "minus", "\u2212");
+    minus.tabIndex = -1;
+    minus.setAttribute("aria-label", `One fewer for unit ${unitLabel(floor, n)}`);
+    cell.appendChild(minus);
+    cell.appendChild(el("span", "label", unitLabel(floor, n)));
+    const badge = el("span", "n");
+    cell.appendChild(badge);
+
+    const paint = () => {
+      const n2 = countAt(section.id, unit);
+      cell.dataset.n = String(n2);
+      badge.textContent = n2 > 1 ? `\u00d7${n2}` : "";
+      cell.classList.remove("bump");
+      void cell.offsetWidth;
+      cell.classList.add("bump");
+      refresh();
+    };
+
+    cell.addEventListener("click", (e) => {
+      if (e.target === minus) return;
+      bump(section.id, unit, +1);
+      paint();
+    });
+    minus.addEventListener("click", (e) => {
+      e.stopPropagation();
+      bump(section.id, unit, -1);
+      paint();
+    });
+
+    // Long press takes one off too, for anyone who expects it to.
+    let timer = null;
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    cell.addEventListener("pointerdown", () => {
+      timer = setTimeout(() => {
+        timer = null;
+        bump(section.id, unit, -1);
+        paint();
+        navigator.vibrate?.(14);
+        cell.dataset.longPressed = "1";
+      }, 480);
+    });
+    cell.addEventListener("pointerup", () => {
+      if (cell.dataset.longPressed) {
+        delete cell.dataset.longPressed;
+        // Swallow the click the long press would otherwise also fire.
+        cell.addEventListener("click", (e) => e.stopImmediatePropagation(), { capture: true, once: true });
+      }
+      cancel();
+    });
+    for (const type of ["pointerleave", "pointercancel"]) cell.addEventListener(type, cancel);
+    cell.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    badge.textContent = countAt(section.id, unit) > 1 ? `\u00d7${countAt(section.id, unit)}` : "";
+    grid.appendChild(cell);
+  }
+
+  host.appendChild(grid);
+  host.appendChild(totals);
+}
+
+/* ------------------------------------------------------------------ *
+ * Finishing
+ * ------------------------------------------------------------------ */
+function screenConfirm() {
+  setBar("Finish the walk", "Last check", null);
+  setProgress(1);
+  app.textContent = "";
+
+  const panel = el("div", "panel");
+  panel.appendChild(el("h2", null, `${grandTotal()} packages counted`));
+  panel.appendChild(el("p", null,
+    "Once you finish, the counts lock and the comparison appears. You will not be able to change them after that, so go back now if a section was missed."));
+  app.appendChild(panel);
+
+  const empties = plan.room.sections.filter((s) => !sectionTotal(s.id));
+  if (empties.length) {
+    const note = el("div", "note warn");
+    note.textContent = `Nothing was counted in: ${empties.map((s) => s.label).join(", ")}. That is fine if ${empties.length === 1 ? "it was" : "they were"} genuinely empty.`;
+    app.appendChild(note);
+  }
+
+  const name = el("input");
+  name.type = "text";
+  name.placeholder = "Your name, for the record";
+  name.autocomplete = "name";
+  name.value = walk.auditor || "";
+  name.addEventListener("input", () => { walk.auditor = name.value; remember(); });
+  const field = el("div", "panel");
+  field.appendChild(el("h2", null, "Who walked it"));
+  field.appendChild(name);
+  app.appendChild(field);
+
+  const stack = el("div", "stack");
+  const go = el("button", "go big", "Finish and compare");
+  go.addEventListener("click", () => {
+    if (!confirm("Finish the walk? The counts lock now.")) return;
+    walk.finishedAt = new Date().toISOString();
+    view.done = true;
+    remember();
+    lock?.release?.().catch(() => {});
+    screenResult();
+  });
+  const back = el("button", "big", "Go back and keep counting");
+  back.addEventListener("click", () => { view.at = plan.room.sections.length - 1; screenSection(); });
+  stack.appendChild(go);
+  stack.appendChild(back);
+  app.appendChild(stack);
+}
+
+async function screenResult() {
+  setBar("Audit done", plan.site || "", null);
+  app.textContent = "";
+
+  const found = pooled();
+  const diffs = [];
+  for (const unit of new Set([...plan.expected.keys(), ...found.keys()])) {
+    const delta = (found.get(unit) || 0) - (plan.expected.get(unit) || 0);
+    if (delta !== 0) diffs.push({ unit, delta, was: plan.expected.get(unit) || 0, now: found.get(unit) || 0 });
+  }
+  diffs.sort((a, b) => a.unit.localeCompare(b.unit));
+
+  const removed = diffs.filter((d) => d.delta < 0).reduce((a, d) => a - d.delta, 0);
+  const added = diffs.filter((d) => d.delta > 0).reduce((a, d) => a + d.delta, 0);
+
+  const score = el("div", "score");
+  for (const [n, label, cls] of [
+    [grandTotal(), "counted", ""],
+    [removed, "to remove", "rm"],
+    [added, "to add", "ad"],
+  ]) {
+    const box = el("div", cls);
+    box.appendChild(el("b", null, String(n)));
+    box.appendChild(el("span", null, label));
+    score.appendChild(box);
+  }
+  app.appendChild(score);
+
+  const code = buildDiffCode(plan.id, diffs.map(({ unit, delta }) => ({ unit, delta })));
+
+  const codePanel = el("div", "panel");
+  codePanel.appendChild(el("h2", null, "Type this at the desk"));
+  codePanel.appendChild(el("p", null, "The computer turns it back into the full list, with names and check-in dates."));
+  codePanel.appendChild(el("div", "code", code));
+  const copy = el("button", "wide", "Copy the code");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      copy.textContent = "Copied";
+    } catch {
+      copy.textContent = "Press and hold the code to copy";
+    }
+    setTimeout(() => { copy.textContent = "Copy the code"; }, 1800);
+  });
+  codePanel.appendChild(copy);
+  app.appendChild(codePanel);
+
+  if (diffs.length) {
+    const table = el("table", "diff");
+    const head = el("tr");
+    for (const h of ["Unit", "System", "Found", ""]) head.appendChild(el("th", null, h));
+    table.appendChild(head);
+    for (const d of diffs) {
+      const tr = el("tr");
+      tr.appendChild(el("td", null, `${Number(d.unit.slice(0, 2))}${d.unit.slice(2)}`));
+      tr.appendChild(el("td", null, String(d.was)));
+      tr.appendChild(el("td", null, String(d.now)));
+      tr.appendChild(el("td", d.delta < 0 ? "rm" : "ad",
+        `${d.delta > 0 ? "+" : ""}${d.delta}`));
+      table.appendChild(tr);
+    }
+    const panel = el("div", "panel");
+    panel.appendChild(el("h2", null, "Where it differs"));
+    panel.appendChild(table);
+    app.appendChild(panel);
+  } else {
+    const note = el("div", "note good");
+    note.textContent = "Everything matched. The system and the shelves agree exactly.";
+    app.appendChild(note);
+  }
+
+  /* The fuller result, for the two paths that do not involve typing. */
+  const payload = await packResult({
+    id: plan.id,
+    auditor: walk.auditor || "",
+    startedAt: walk.startedAt,
+    finishedAt: walk.finishedAt,
+    sections: Object.fromEntries(
+      Object.entries(walk.counts).map(([id, box]) => [id, encodeTally(box)]),
+    ),
+  });
+
+  const other = el("div", "panel");
+  other.appendChild(el("h2", null, "Or send it instead of typing"));
+  other.appendChild(el("p", null,
+    "The code below carries the whole walk, section by section. Show it to the desk webcam, or save it and send it through Connecteam. It holds unit numbers only, no names."));
+
+  const drawn = qrSvg(payload, { title: "The result of the walk" });
+  const holder = el("div", "qrbox");
+  holder.innerHTML = drawn.svg; // our own markup, built from the matrix
+  holder.style.width = `${Math.min(snapQrWidth(drawn.size + 8, 300) + 24, 340)}px`;
+  other.appendChild(holder);
+
+  const saveImage = el("button", "wide", "Save it as a picture");
+  saveImage.addEventListener("click", () => downloadSvgAsPng(drawn, `audit-${plan.id}.png`));
+  const saveText = el("button", "wide", "Save it as a file");
+  saveText.addEventListener("click", () => {
+    download(new Blob([`${payload}\n`], { type: "text/plain" }), `audit-${plan.id}.txt`);
+  });
+  const row = el("div", "stack");
+  row.appendChild(saveImage);
+  row.appendChild(saveText);
+  other.appendChild(row);
+  app.appendChild(other);
+
+  setProgress(1);
+}
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** A picture every chat app will accept, rather than a file type they argue about. */
+function downloadSvgAsPng(drawn, name) {
+  const scale = 8;
+  const span = (drawn.size + 8) * scale;
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = span;
+    canvas.height = span;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, span, span);
+    ctx.drawImage(img, 0, 0, span, span);
+    canvas.toBlob((blob) => blob && download(blob, name), "image/png");
+  };
+  img.src = `data:image/svg+xml;base64,${btoa(drawn.svg)}`;
+}
+
+/* ------------------------------------------------------------------ *
+ * Boot
+ * ------------------------------------------------------------------ */
+function fail(message) {
+  setBar("Package walk", "", null);
+  app.textContent = "";
+  const note = el("div", "note bad");
+  note.textContent = message;
+  app.appendChild(note);
+  const panel = el("div", "panel");
+  panel.appendChild(el("h2", null, "How this page is meant to open"));
+  panel.appendChild(el("p", null,
+    "Open the audit on the desk computer, load the package export, and scan the square code it shows. That link carries the room and the counts; without it this page has nothing to work from."));
+  app.appendChild(panel);
+}
+
+// Scanning a second audit while this page is open only changes the hash,
+// which is a same-document navigation: nothing would re-run without this.
+let booted = location.hash;
+window.addEventListener("hashchange", () => {
+  if (location.hash !== booted) location.reload();
+});
+
+(async () => {
+  const fragment = location.hash.replace(/^#/, "");
+  if (!fragment) { fail("There is no audit in this link."); return; }
+  try {
+    plan = await unpackHandoff(fragment);
+  } catch (err) {
+    fail(err.message || "That link could not be read.");
+    return;
+  }
+  if (!plan.room?.sections?.length) { fail("That link has no package room in it."); return; }
+  walk = recall(plan.id) || blankWalk();
+  screenOpen();
+})();
+</script>
+</html>

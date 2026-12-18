@@ -537,6 +537,11 @@ export const MANUAL_URL = "docs/manual.html";
 // Building, policies, contacts. Opened by the Site info button.
 // Bundled with the extension — see MANUAL_URL above.
 export const SITE_INFO_URL = "docs/site-info.html";
+// No package room mapped out here yet, so no Audit button. The audit is
+// built for ORA's room; bringing it to this site means describing its
+// shelves the way PACKAGE_ROOM does in the ORA build.
+export const AUDIT_URL = "";
+
 
 export const HELPER = {
   defaultRoleId: "resident",

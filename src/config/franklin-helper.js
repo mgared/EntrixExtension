@@ -460,6 +460,70 @@ export const MANUAL_URL = "docs/manual.html";
 // Bundled with the extension — see MANUAL_URL above.
 export const SITE_INFO_URL = "docs/site-info.html";
 
+// The package room night audit. Opened by the Audit button.
+export const AUDIT_URL = "docs/audit.html";
+
+// Where the phone's walking page is hosted.
+//
+// This one has to be a real https:// address, because a phone cannot open a
+// chrome-extension:// page. It is a single static file holding no building
+// data at all: the floors, the unit ranges and the counts all arrive in the
+// link the desk computer puts on screen as a QR code, in the part after the
+// "#", which browsers never send to a server.
+//
+// Leave it empty and the audit page explains what to do instead of pretending
+// the hand-off works.
+export const WALK_URL = "";
+
+// The package room as it is actually laid out, in the order someone walks it.
+//
+// Sections of kind "floor" know their floor and go straight to that grid.
+// Sections of kind "anyFloor" are places where a package for any unit can
+// turn up, so they show the floor cards first and the grid second.
+//
+// Every floor's grid runs from 01, so only the last unit is recorded here.
+export const PACKAGE_ROOM = {
+  site: "ORA",
+  // The fifth column on the front wall holds former residents' and
+  // unidentifiable packages. Those are not touched during an audit.
+  skipNote:
+    "The fifth column on the front wall is former residents and unidentified packages. Leave it alone.",
+  floors: [
+    { floor: 2, from: 1, to: 26 },
+    { floor: 3, from: 1, to: 26 },
+    { floor: 4, from: 1, to: 32 },
+    { floor: 5, from: 1, to: 32 },
+    { floor: 6, from: 1, to: 32 },
+    { floor: 7, from: 1, to: 32 },
+    { floor: 8, from: 1, to: 32 },
+    { floor: 9, from: 1, to: 32 },
+    { floor: 10, from: 1, to: 32 },
+    { floor: 11, from: 1, to: 32 },
+  ],
+  sections: [
+    { id: "oversized", kind: "anyFloor", label: "Oversized spot", note: "By the door, inside the room" },
+    { id: "f2", kind: "floor", floor: 2, label: "2nd floor shelf and bin", note: "Left wall, top" },
+    { id: "f3", kind: "floor", floor: 3, label: "3rd floor shelf and bin", note: "Left wall, middle" },
+    { id: "f4", kind: "floor", floor: 4, label: "4th floor shelf and bin", note: "Left wall, bottom" },
+    { id: "f5", kind: "floor", floor: 5, label: "5th floor shelf", note: "Front wall, 1st column, top" },
+    { id: "f6", kind: "floor", floor: 6, label: "6th floor shelf", note: "Front wall, 1st column, bottom" },
+    { id: "f7", kind: "floor", floor: 7, label: "7th floor shelf", note: "Front wall, 2nd column, top" },
+    { id: "f8", kind: "floor", floor: 8, label: "8th floor shelf", note: "Front wall, 2nd column, bottom" },
+    { id: "f9", kind: "floor", floor: 9, label: "9th floor shelf", note: "Front wall, 3rd column, top" },
+    { id: "f10", kind: "floor", floor: 10, label: "10th floor shelf", note: "Front wall, 3rd column, bottom" },
+    { id: "f11", kind: "floor", floor: 11, label: "11th floor shelf", note: "Front wall, 4th column" },
+    { id: "b5", kind: "floor", floor: 5, label: "5th floor bin", note: "Right wall" },
+    { id: "b6", kind: "floor", floor: 6, label: "6th floor bin", note: "Right wall" },
+    { id: "b7", kind: "floor", floor: 7, label: "7th floor bin", note: "Right wall" },
+    { id: "b8", kind: "floor", floor: 8, label: "8th floor bin", note: "Right wall" },
+    { id: "b9", kind: "floor", floor: 9, label: "9th floor bin", note: "Right wall" },
+    { id: "b10", kind: "floor", floor: 10, label: "10th floor bin", note: "Right wall" },
+    { id: "b11", kind: "floor", floor: 11, label: "11th floor bin", note: "Right wall" },
+    { id: "fridge", kind: "anyFloor", label: "Fridge", note: "Break room" },
+    { id: "drycleaning", kind: "anyFloor", label: "Dry cleaning spot", note: "Break room" },
+  ],
+};
+
 export const HELPER = {
   defaultRoleId: "resident",
   roles: [
