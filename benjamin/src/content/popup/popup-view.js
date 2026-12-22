@@ -19,6 +19,7 @@ import {
   getHighlights,
   getManualUrl,
   getSiteInfoUrl,
+  getAuditUrl,
 } from "../../config/form-schema.js";
 import {
   buildSentence,
@@ -775,6 +776,7 @@ export function createPopupView() {
     for (const [label, url, tip] of [
       ["Guide", resolve(getManualUrl()), "How to use this. Opens in a new tab"],
       ["Site info", resolve(getSiteInfoUrl()), "The building and its policies. Opens in a new tab"],
+      ["Audit", resolve(getAuditUrl()), "Package room night audit. Opens in a new tab"],
     ]) {
       if (!url) continue;
       const link = document.createElement("button");

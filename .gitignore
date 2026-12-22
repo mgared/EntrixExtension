@@ -1,2 +1,5 @@
 .DS_Store
 .claude/
+
+# Assembled by tools/build-walk-host.sh from files already in docs/audit.
+build/

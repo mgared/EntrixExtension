@@ -113,6 +113,124 @@ with the PNGs inlined as data URIs, and that is what gets published.
 Screenshots in `docs/screenshots/` are captured from the running popup,
 not mocked up, so they show each building's own areas and chips.
 
+## The package room audit
+
+ORA only, opened by the **Audit** link beside Guide and Site info. It
+checks every package Elevated OS says is on the shelves against what is
+actually there, which is the overnight job the site policy calls the night
+audit. `AUDIT_URL` is empty in the Benjamin and VIA configs, so neither
+shows the link.
+
+It runs across two devices, because counting is done walking the room:
+
+| | |
+|---|---|
+| `docs/audit.html` | the desk. Reads the export, draws the hand-off code, takes the result back, prints the sheet. |
+| `docs/audit/walk.html` | the phone. The 20 sections in walking order, the unit grids, the comparison. |
+
+**The export never leaves the machine.** It carries resident names, so it
+is parsed in the page and held in `chrome.storage.local` until the audit
+is filed or a day passes. What travels to the phone is unit numbers and
+counts, with no names attached.
+
+**The walk is blind on purpose.** Neither screen shows an expected count
+before the walk is finished, because a concierge who can see the target is
+being invited to make the numbers agree rather than to count the shelf.
+The counts lock when the walk is finished.
+
+**`PACKAGE_ROOM` in `franklin-helper.js` is the room.** Floors with their
+last unit number, and sections in the order someone walks them. A section
+of kind `floor` opens that floor's grid; one of kind `anyFloor` is a place
+where a package for any unit can turn up, so it offers the floor cards
+first. Bringing the audit to another building means describing its room
+the same way and pointing `AUDIT_URL` at the page.
+
+### Hosting the walking page
+
+**This is the one step that is not just installing the extension.** A
+phone cannot open a `chrome-extension://` page, so `docs/audit/walk.html`
+has to sit at an `https://` address. Run
+
+```
+./tools/build-walk-host.sh
+```
+
+which assembles the four files it needs into `build/walk-host/`, with
+`walk.html` renamed `index.html` so the folder answers at its own address:
+
+```
+index.html
+payload.js
+qr.js
+vendor/qrcode-generator.js
+```
+
+Copy that folder's contents to the host, then set `WALK_URL` in
+`src/config/franklin-helper.js` to the address it answers at. Until it is
+set, the audit page says so rather than drawing a code that goes nowhere.
+
+#### On Firebase, under the entrix-30a48 project
+
+entrixadmin.com is Firebase Hosting serving a Vite build, in the Firebase
+project `entrix-30a48`. Note that the Expo app in `EntrixReactNative/`
+shares that project for Cloud Functions but is **not** what serves the
+site: its `firebase.json` has no `hosting` block. The Vite source lives
+somewhere else.
+
+**As a path on the existing site.** Needs the Vite project. The folder
+goes in its `public/walk/`, and the build copies it to `dist/walk/`
+untouched:
+
+```
+cp -r build/walk-host/. <vite project>/public/walk/
+cd <vite project> && npm run build && firebase deploy --only hosting
+```
+
+The site rewrites every unmatched path to its own `index.html`, which looks
+like it would swallow `/walk/`, but Firebase serves a real file before it
+considers a rewrite, so the walking page wins and the admin app is left
+alone. Then `WALK_URL` is `https://entrixadmin.com/walk/`, trailing slash
+included, because the page loads its two modules by relative path.
+
+**As its own Hosting site.** Needs no source at all, and cannot disturb
+entrixadmin.com. Add a site named `ora-walk` to the same project, then
+deploy from `build/`, where the script leaves a ready `firebase.json` and
+`.firebaserc` beside the folder:
+
+```
+cd build && firebase deploy --only hosting:ora-walk
+```
+
+Then `WALK_URL` is `https://ora-walk.web.app/`.
+
+Either way, re-run the build script and redeploy after any change to
+`walk.html`, `payload.js` or `qr.js`. Nothing else in the extension needs
+the host.
+
+**Nothing about any building goes on that host.** The floors, the unit
+ranges, the section names and the counts all travel in the part of the
+link after the `#`, which browsers never send to a server. The hosted page
+is a generic renderer and is useless to anyone who opens it without a
+link.
+
+### Getting the result back
+
+Three ways, because the laptop sits shut under the monitor:
+
+- **The typed code** (the default) carries the differences only, so it is
+  short enough to type: `A7X2 1130-3 0219-1 K7M`. The last three
+  characters are a checksum, and the first four tie it to that night's
+  audit, so neither a slip of the finger nor yesterday's code gets in.
+- **The webcam**, if someone opens the lid.
+- **A file**, saved on the phone as text or as a picture of a code and
+  sent over Connecteam or email. Both carry the whole walk section by
+  section, which the typed code cannot, so the printed sheet can also say
+  where each package was found.
+
+`docs/audit/vendor/` holds the QR encoder (MIT) and decoder (Apache-2.0)
+verbatim, with their licences. The decoder is only pulled in when a scan
+or a photo needs it.
+
 ## Copying a fix to the other builds
 
 Because nothing outside the config, the manifest and `docs/` diverges,
@@ -174,4 +292,14 @@ docs/manual.src.html              the staff manual, with {{IMG:…}} tokens
 docs/manual.html                  built manual, images inlined — published
 docs/site-info.html               building, policies, contacts — published
 docs/screenshots/                 captured from the running popup
+docs/audit.html                   the desk half of the package room audit
+docs/audit/app.js                 its screens: export, hand-off, result
+docs/audit/walk.html              the phone half — goes on a static host
+docs/audit/csv.js                 reads the Elevated OS package export
+docs/audit/payload.js             what moves between desk and phone
+docs/audit/compare.js             shelves against the system
+docs/audit/report.js              the printable sheet
+docs/audit/qr.js                  QR in and out, over the vendored pair
+docs/audit/vendor/                qrcode-generator (MIT), jsQR (Apache-2.0)
+tools/build-walk-host.sh          packs the phone half for the static host
 ```

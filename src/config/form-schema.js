@@ -8,6 +8,7 @@ import {
   HIGHLIGHTS,
   MANUAL_URL,
   SITE_INFO_URL,
+  AUDIT_URL,
 } from "./franklin-helper.js";
 
 export function getRoles() {
@@ -45,4 +46,10 @@ export function getManualUrl() {
 // desk at another site's would be worse than showing nothing.
 export function getSiteInfoUrl() {
   return SITE_INFO_URL || "";
+}
+
+// The package room night audit. Hidden where a build has no package room
+// mapped out, which is every site but ORA for now.
+export function getAuditUrl() {
+  return AUDIT_URL || "";
 }
