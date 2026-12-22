@@ -79,43 +79,59 @@ async function pipe(bytes, stream) {
 const canCompress = () => typeof CompressionStream === "function";
 
 /* ------------------------------------------------------------------ *
- * Tally format
+ * Bag format
  *
- * A tally is unit -> count. Written floor by floor, which costs two
- * characters per unit instead of four and keeps the QR small:
+ * A bag is unit -> the carrier of each package there, one letter each.
+ * Written floor by floor, which costs two characters per unit instead of
+ * four and keeps the QR small:
  *
- *   2:01x3,06x3,09,16,19x4;3:06x2,08;11:16,27,30x2
+ *   2:01AAF,06AUU,09A,16F;3:06AA,08F;11:16S,27A,30AD
  *
- * A bare unit means one package; xN means N of them.
+ * Unit 01 on the second floor holds three packages: two Amazon and a FedEx.
+ * No separator is needed between the unit and its carriers because units are
+ * digits and carriers are letters.
+ *
+ * Carrying one letter per package rather than a count costs about a third
+ * more characters than the counts-only format this replaces, which the QR
+ * absorbs without changing version.
  * ------------------------------------------------------------------ */
 
-const asMap = (tally) => (tally instanceof Map ? tally : new Map(Object.entries(tally || {})));
+const asMap = (bag) => (bag instanceof Map ? bag : new Map(Object.entries(bag || {})));
 
-export function encodeTally(tally) {
+/** Accepts "AAF" or ["A","A","F"], and sorts so the same bag encodes the same. */
+const asCodes = (value) =>
+  (Array.isArray(value) ? value.join("") : String(value || ""))
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .split("")
+    .sort()
+    .join("");
+
+export function encodeBag(bag) {
   const byFloor = new Map();
-  for (const [unit, count] of asMap(tally)) {
-    const n = Number(count) || 0;
-    if (n <= 0) continue;
+  for (const [unit, value] of asMap(bag)) {
+    const codes = asCodes(value);
+    if (!codes) continue;
     const floor = Number(String(unit).slice(0, 2));
     const number = String(unit).slice(2);
     if (!byFloor.has(floor)) byFloor.set(floor, []);
-    byFloor.get(floor).push([number, n]);
+    byFloor.get(floor).push([number, codes]);
   }
 
-  const floors = [...byFloor.keys()].sort((a, b) => a - b);
-  return floors
+  return [...byFloor.keys()]
+    .sort((a, b) => a - b)
     .map((floor) => {
       const units = byFloor
         .get(floor)
         .sort((a, b) => Number(a[0]) - Number(b[0]))
-        .map(([number, n]) => (n === 1 ? number : `${number}x${n}`))
+        .map(([number, codes]) => `${number}${codes}`)
         .join(",");
       return `${floor}:${units}`;
     })
     .join(";");
 }
 
-export function decodeTally(text) {
+export function decodeBag(text) {
   const out = new Map();
   for (const group of String(text || "").split(";")) {
     if (!group.trim()) continue;
@@ -123,12 +139,22 @@ export function decodeTally(text) {
     const floor = Number(floorPart);
     if (!Number.isFinite(floor)) continue;
     for (const entry of unitsPart.split(",")) {
-      const m = /^(\d{1,2})(?:x(\d+))?$/.exec(entry.trim());
+      const m = /^(\d{1,2})([A-Z]+)$/.exec(entry.trim().toUpperCase());
       if (!m) continue;
       const unit = String(floor).padStart(2, "0") + m[1].padStart(2, "0");
-      const n = m[2] ? Number(m[2]) : 1;
-      out.set(unit, (out.get(unit) || 0) + n);
+      const codes = m[2].split("");
+      out.set(unit, [...(out.get(unit) || []), ...codes]);
     }
+  }
+  return out;
+}
+
+/** unit -> how many, for the places that only care about the count. */
+export function countsOf(bag) {
+  const out = new Map();
+  for (const [unit, value] of asMap(bag)) {
+    const n = asCodes(value).length;
+    if (n) out.set(unit, n);
   }
   return out;
 }
@@ -152,7 +178,7 @@ export function newAuditId() {
  */
 export async function packHandoff({ id, site, takenAt, room, expected }) {
   const body = {
-    v: 1,
+    v: 2,
     id,
     s: site || "",
     t: takenAt || new Date().toISOString(),
@@ -165,7 +191,7 @@ export async function packHandoff({ id, site, takenAt, room, expected }) {
     l: (room?.sections || []).map((x) => x.label),
     p: (room?.sections || []).map((x) => x.note || ""),
     n: room?.skipNote || "",
-    e: encodeTally(expected),
+    e: encodeBag(expected),
   };
 
   const json = encoder.encode(JSON.stringify(body));
@@ -189,7 +215,11 @@ export async function unpackHandoff(blob) {
   }
 
   const body = JSON.parse(json);
-  if (body.v !== 1) throw new Error("That audit link was made by a different version.");
+  if (body.v !== 2) {
+    throw new Error(
+      "That audit link was made by a different version of the desk page. Start the audit again from the computer.",
+    );
+  }
 
   return {
     id: body.id,
@@ -206,7 +236,7 @@ export async function unpackHandoff(blob) {
         note: (body.p || [])[i] || "",
       })),
     },
-    expected: decodeTally(body.e),
+    expected: decodeBag(body.e),
   };
 }
 
@@ -234,30 +264,52 @@ const checkChars = (canonical) => {
   return B32[(v >> 10) & 31] + B32[(v >> 5) & 31] + B32[v & 31];
 };
 
-const canonical = (id, diffs) =>
-  [
-    String(id).toUpperCase(),
-    ...diffs
-      .map(({ unit, delta }) => `${unit}${delta > 0 ? "+" : "-"}${Math.abs(delta)}`)
-      .sort(),
-  ].join(" ");
+/** One action as its token. The same shape goes into the checksum. */
+function token(action) {
+  if (action.kind === "edit") return `${action.unit}${action.from}>${action.to}`;
+  const codes = asCodes(action.codes || action.courier || "");
+  return `${action.unit}${action.kind === "add" ? "+" : "-"}${codes}`;
+}
+
+const canonical = (id, actions) =>
+  [String(id).toUpperCase(), ...actions.map(token).sort()].join(" ");
+
+/**
+ * Collapse one action per package into one token per unit and kind, so three
+ * Amazon parcels leaving unit 1130 read "1130-AAA" rather than three tokens.
+ * Edits stay separate: each names its own before and after.
+ */
+function groupActions(actions) {
+  const removes = new Map();
+  const adds = new Map();
+  const edits = [];
+  for (const a of actions) {
+    if (a.kind === "edit") { edits.push(a); continue; }
+    const into = a.kind === "add" ? adds : removes;
+    into.set(a.unit, (into.get(a.unit) || "") + (a.courier || "O"));
+  }
+  const out = [];
+  for (const [unit, codes] of removes) out.push({ kind: "remove", unit, codes });
+  for (const [unit, codes] of adds) out.push({ kind: "add", unit, codes });
+  out.push(...edits);
+  return out.sort((a, b) => token(a).localeCompare(token(b)));
+}
 
 /**
  * The typed code. Differences only, which is what keeps it short enough that
  * someone will actually type it:
  *
- *   A7X2 1130-3 0219-1 0512+2 K7M
+ *   A7X2 0219-A 0415+F 0214A>F K7M
  *
- * A negative number is in the system but not in the room; a positive one is
- * in the room but not in the system.
+ * A minus is in the system but not on the shelf, so take it off. A plus is on
+ * the shelf but not in the system, so put it on. An arrow is the same package
+ * either way, carrying a different label than the system thinks: change the
+ * carrier rather than deleting and re-adding, which would reset its date.
  */
-export function buildDiffCode(id, diffs) {
-  const list = diffs.filter((d) => d.delta !== 0);
-  const core = canonical(id, list);
-  const body = list.length
-    ? list.map(({ unit, delta }) => `${unit}${delta > 0 ? "+" : "-"}${Math.abs(delta)}`).join(" ")
-    : "OK";
-  return `${String(id).toUpperCase()} ${body} ${checkChars(core)}`;
+export function buildActionCode(id, actions) {
+  const list = groupActions(actions || []);
+  const body = list.length ? list.map(token).join(" ") : "OK";
+  return `${String(id).toUpperCase()} ${body} ${checkChars(canonical(id, list))}`;
 }
 
 /**
@@ -265,7 +317,7 @@ export function buildDiffCode(id, diffs) {
  * has been mistyped. A code that silently produced a plausible but wrong
  * audit record would be worse than no code at all.
  */
-export function readDiffCode(text, expectedId) {
+export function readActionCode(text, expectedId) {
   const tokens = String(text || "")
     .toUpperCase()
     .split(/[\s,;]+/)
@@ -286,24 +338,40 @@ export function readDiffCode(text, expectedId) {
     };
   }
 
-  const diffs = [];
-  for (const token of middle) {
-    if (token === "OK" || token === "NONE") continue;
-    const m = /^(\d{4})([+-])(\d+)?$/.exec(token);
-    if (!m) return { ok: false, error: `"${token}" is not a unit and a count.` };
-    const delta = (m[2] === "+" ? 1 : -1) * (m[3] ? Number(m[3]) : 1);
-    if (delta === 0) continue;
-    diffs.push({ unit: m[1], delta });
+  const actions = [];
+  const seen = [];
+  for (const raw of middle) {
+    if (raw === "OK" || raw === "NONE") continue;
+
+    const edit = /^(\d{4})([A-Z])>([A-Z])$/.exec(raw);
+    if (edit) {
+      actions.push({ kind: "edit", unit: edit[1], from: edit[2], to: edit[3] });
+      seen.push({ kind: "edit", unit: edit[1], from: edit[2], to: edit[3] });
+      continue;
+    }
+
+    const bulk = /^(\d{4})([+-])([A-Z]+)$/.exec(raw);
+    if (bulk) {
+      const kind = bulk[2] === "+" ? "add" : "remove";
+      for (const courier of bulk[3]) actions.push({ kind, unit: bulk[1], courier });
+      seen.push({ kind, unit: bulk[1], codes: bulk[3] });
+      continue;
+    }
+
+    return {
+      ok: false,
+      error: `"${raw}" is not something this code can hold. Each part is a unit then -, + or an arrow.`,
+    };
   }
 
-  if (checkChars(canonical(id, diffs)) !== check) {
+  if (checkChars(canonical(id, groupActions(actions))) !== check) {
     return {
       ok: false,
       error: "That code did not check out, so something was mistyped. Compare it to the phone.",
     };
   }
 
-  return { ok: true, id, diffs };
+  return { ok: true, id, actions };
 }
 
 /**
@@ -313,13 +381,13 @@ export function readDiffCode(text, expectedId) {
  */
 export async function packResult({ id, sections, startedAt, finishedAt, auditor }) {
   const body = {
-    v: 1,
+    v: 2,
     id,
     a: auditor || "",
     b: startedAt || "",
     c: finishedAt || "",
     n: Object.fromEntries(
-      Object.entries(sections || {}).map(([key, tally]) => [key, encodeTally(tally)]),
+      Object.entries(sections || {}).map(([key, bag]) => [key, encodeBag(bag)]),
     ),
   };
   const json = encoder.encode(JSON.stringify(body));
@@ -329,14 +397,18 @@ export async function packResult({ id, sections, startedAt, finishedAt, auditor 
 
 export async function unpackResult(blob) {
   const unpacked = await unpackRaw(blob);
-  if (unpacked.v !== 1) throw new Error("That result was made by a different version.");
+  if (unpacked.v !== 2) {
+    throw new Error(
+      "That result was made by a different version of the walking page. Reload the page on the phone and scan again.",
+    );
+  }
   return {
     id: unpacked.id,
     auditor: unpacked.a || "",
     startedAt: unpacked.b || "",
     finishedAt: unpacked.c || "",
     sections: Object.fromEntries(
-      Object.entries(unpacked.n || {}).map(([key, tally]) => [key, decodeTally(tally)]),
+      Object.entries(unpacked.n || {}).map(([key, bag]) => [key, decodeBag(bag)]),
     ),
   };
 }
@@ -357,12 +429,12 @@ async function unpackRaw(blob) {
   throw new Error("That is not an audit result.");
 }
 
-/** Add up the per-section tallies into one unit -> count. */
+/** Pool the per-section bags into one unit -> carriers, across the whole room. */
 export function poolSections(sections) {
   const out = new Map();
-  for (const tally of Object.values(sections || {})) {
-    for (const [unit, count] of asMap(tally)) {
-      out.set(unit, (out.get(unit) || 0) + Number(count || 0));
+  for (const bag of Object.values(sections || {})) {
+    for (const [unit, value] of asMap(bag)) {
+      out.set(unit, [...(out.get(unit) || []), ...asCodes(value).split("")]);
     }
   }
   return out;

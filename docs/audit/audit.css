@@ -14,6 +14,8 @@
   --accent-soft: #e7effa;
   --flag: #fff54d;
   --flag-ink: #131820;
+  --edit: #8a5a00;
+  --edit-soft: #fdf2dc;
   --alert: #c0392b;
   --alert-soft: #fdecea;
   --good: #2f6b38;
@@ -34,6 +36,8 @@
     --accent-soft: #1b2a3f;
     --flag: #f2e03a;
     --flag-ink: #131820;
+    --edit: #e0a650;
+    --edit-soft: #2e2516;
     --alert: #f08379;
     --alert-soft: #33201f;
     --good: #8ac795;
@@ -54,6 +58,8 @@
   --accent-soft: #1b2a3f;
   --flag: #f2e03a;
   --flag-ink: #131820;
+  --edit: #e0a650;
+  --edit-soft: #2e2516;
   --alert: #f08379;
   --alert-soft: #33201f;
   --good: #8ac795;
@@ -214,6 +220,7 @@ video { width: 100%; max-width: 440px; border-radius: 10px; background: #000; di
 .tally.is-remove b { color: var(--alert); }
 .tally.is-add b { color: var(--accent); }
 .tally.is-ok b { color: var(--good); }
+.tally.is-edit b { color: var(--edit); }
 
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th {
@@ -231,6 +238,8 @@ tr.out td.unit, tr.out td.who { text-decoration: line-through; }
 }
 .badge.out { background: var(--alert); color: #fff; }
 .badge.in { background: var(--good-soft); color: var(--good); border: 1px solid var(--good); }
+.badge.edit { background: var(--edit-soft); color: var(--edit); border: 1px solid var(--edit); text-transform: none; letter-spacing: .02em; }
+td .was { color: var(--edit); font-weight: 600; white-space: nowrap; }
 .floor-head { font-family: Bitter, Georgia, serif; font-size: 1.04rem; margin: 26px 0 6px; }
 .floor-head span { font-family: "Public Sans", sans-serif; font-size: .8rem; color: var(--ink-faint); font-weight: 400; }
 
@@ -263,6 +272,8 @@ tr.out td.unit, tr.out td.who { text-decoration: line-through; }
   .floor-head { break-after: avoid; margin: 14px 0 4px; }
   .badge.out { background: #000; color: #fff; }
   .badge.in { background: #fff; color: #000; border: 1px solid #000; }
+  .badge.edit { background: #fff; color: #000; border: 1px dashed #000; }
+  td .was { color: #000; }
   tr.out td.unit, tr.out td.who { text-decoration: line-through; }
   a[href]::after { content: ""; }
 }

@@ -126,12 +126,38 @@ It runs across two devices, because counting is done walking the room:
 | | |
 |---|---|
 | `docs/audit.html` | the desk. Reads the export, draws the hand-off code, takes the result back, prints the sheet. |
-| `docs/audit/walk.html` | the phone. The 20 sections in walking order, the unit grids, the comparison. |
+| `docs/audit/walk.html` | the phone. The 20 sections in walking order, the unit grids, the carrier picker, the comparison. |
 
 **The export never leaves the machine.** It carries resident names, so it
 is parsed in the page and held in `chrome.storage.local` until the audit
 is filed or a day passes. What travels to the phone is unit numbers and
-counts, with no names attached.
+carriers, with no names attached.
+
+**Carriers are matched, not just counts.** Tapping a unit asks which
+carrier the parcel is before it counts, so the audit can tell "two parcels
+for 1130" from "two parcels for 1130, one of them FedEx". Per unit, the
+carriers that agree are confirmed first, newest first, so a short unit
+leaves its longest-standing row over. Whatever is left on both sides is
+paired and reported as **a carrier to change, not a deletion and a
+re-entry**: deleting would reset the package's check-in date, which is the
+only thing telling anyone what has been sitting there a fortnight. Only
+then does anything come off or go on.
+
+Two deliberate silences, both there to stop the sheet filling with noise
+nobody will read:
+
+- A parcel recorded as **Other** never overrules a named carrier. "Other"
+  means the walker could not tell, and an unmarked box should not turn a
+  real Amazon row into a placeholder. The count still counts.
+- A row whose carrier column the export left **blank** produces an edit
+  that fills it in rather than one that changes it, and the sheet says
+  "set to FedEx" rather than "to FedEx".
+
+`docs/audit/couriers.js` holds the six carriers and the matching rule. The
+phone works the comparison out at the end of the walk and the desk works
+it out again from the typed code, so both import that one function: if
+they ever disagreed, the printed sheet would not say what the walker was
+shown and there would be no way to tell which was right.
 
 **The walk is blind on purpose.** Neither screen shows an expected count
 before the walk is finished, because a concierge who can see the target is
@@ -155,12 +181,13 @@ has to sit at an `https://` address. Run
 ./tools/build-walk-host.sh
 ```
 
-which assembles the four files it needs into `build/walk-host/`, with
+which assembles the five files it needs into `build/walk-host/`, with
 `walk.html` renamed `index.html` so the folder answers at its own address:
 
 ```
 index.html
 payload.js
+couriers.js
 qr.js
 vendor/qrcode-generator.js
 ```
@@ -204,8 +231,15 @@ cd build && firebase deploy --only hosting:ora-walk
 Then `WALK_URL` is `https://ora-walk.web.app/`.
 
 Either way, re-run the build script and redeploy after any change to
-`walk.html`, `payload.js` or `qr.js`. Nothing else in the extension needs
-the host.
+`walk.html`, `payload.js`, `couriers.js` or `qr.js`. Nothing else in the
+extension needs the host.
+
+**The two halves have to match.** The link the desk draws carries a format
+version, and the walking page refuses one it does not know rather than
+guessing at it. So a change to what moves between them means deploying the
+page and reloading the extension together; until both are done the phone
+says the link was made by a different version, which is the check working
+rather than a fault.
 
 **Nothing about any building goes on that host.** The floors, the unit
 ranges, the section names and the counts all travel in the part of the
@@ -297,7 +331,8 @@ docs/audit/app.js                 its screens: export, hand-off, result
 docs/audit/walk.html              the phone half — goes on a static host
 docs/audit/csv.js                 reads the Elevated OS package export
 docs/audit/payload.js             what moves between desk and phone
-docs/audit/compare.js             shelves against the system
+docs/audit/compare.js             shelves against the system, carrier by carrier
+docs/audit/couriers.js            the six carriers and the matching rule
 docs/audit/report.js              the printable sheet
 docs/audit/qr.js                  QR in and out, over the vendored pair
 docs/audit/vendor/                qrcode-generator (MIT), jsQR (Apache-2.0)

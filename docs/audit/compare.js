@@ -1,13 +1,34 @@
 // The comparison itself.
 //
-// Version one answers one question per unit: does the number of packages the
-// system holds match the number on the shelves? It deliberately says nothing
-// about whether those packages carry the right resident's name or the right
-// carrier. Getting the counts to agree is the whole job for now.
+// Each unit is matched package by package, by carrier. The question is no
+// longer only "are there three parcels for 1130?" but "are they the three
+// carriers the system thinks?". What it still says nothing about is which
+// resident's name is on a parcel, which remains a later problem.
+//
+// The matching runs in four passes, and the order is the whole design:
+//
+//   1  Carriers that agree are confirmed, newest first, so that when a unit
+//      is short it is the longest-standing parcel left over. That one is the
+//      likeliest to have been collected and never scanned out.
+//
+//   2  Whatever is left on both sides is paired up and reported as a carrier
+//      to change, not as a deletion and a re-entry. Deleting would reset the
+//      package's check-in date, losing both the ageing signal this audit
+//      depends on and whatever the system has recorded against that row.
+//
+//   3  System rows still unpaired come off: they are not in the room.
+//
+//   4  Parcels still unpaired go on: they are in the room and not recorded.
 
 import { unitFloor } from "./csv.js";
+import { UNKNOWN, matchCodes, fillsABlank, courierName } from "./couriers.js";
 
-const asMap = (tally) => (tally instanceof Map ? tally : new Map(Object.entries(tally || {})));
+const asMap = (bag) => (bag instanceof Map ? bag : new Map(Object.entries(bag || {})));
+const codesOf = (value) =>
+  (Array.isArray(value) ? value.join("") : String(value || ""))
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .split("");
 
 /** "2026-12-16 21:03" -> a Date, or null if the export wrote something else. */
 export function parseStamp(text) {
@@ -25,85 +46,100 @@ export function parseStamp(text) {
 
 const daysBetween = (then, now) => Math.floor((now - then) / 86400000);
 
+/** Oldest first, with undated rows last so they are never first to be deleted. */
+function byAge(list) {
+  return [...list].sort((a, b) => {
+    const ta = parseStamp(a.checkedIn);
+    const tb = parseStamp(b.checkedIn);
+    if (!ta && !tb) return 0;
+    if (!ta) return 1;
+    if (!tb) return -1;
+    return ta - tb;
+  });
+}
+
 /**
  * Compare what the system holds against what the walk counted.
  *
- * @param rows      outstanding export rows whose unit sits on a shelf
- * @param counted   unit -> how many were counted across every section
- * @param options   { now, agedAfterDays, sections }
+ * @param rows     outstanding export rows whose unit sits on a shelf
+ * @param found    unit -> the carrier of each parcel counted, as codes
+ * @param options  { now, agedAfterDays, sections }
  */
-export function compare(rows, counted, options = {}) {
+export function compare(rows, found, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date();
   const agedAfter = options.agedAfterDays ?? 14;
-  const countedMap = asMap(counted);
+  const foundMap = asMap(found);
 
   // Which sections each unit turned up in, for the report. Only the richer
   // return paths carry this; the typed code does not.
   const foundIn = new Map();
-  for (const [sectionId, tally] of Object.entries(options.sections || {})) {
-    for (const [unit, n] of asMap(tally)) {
-      if (!Number(n)) continue;
+  for (const [sectionId, bag] of Object.entries(options.sections || {})) {
+    for (const [unit, value] of asMap(bag)) {
+      if (!codesOf(value).length) continue;
       if (!foundIn.has(unit)) foundIn.set(unit, []);
       foundIn.get(unit).push(sectionId);
     }
   }
 
-  // Group the system's rows by unit, oldest first. Oldest first is what makes
-  // the removal suggestion sensible: when a unit is short, the package most
-  // likely already collected and never scanned out is the one that has been
-  // sitting there longest.
   const byUnit = new Map();
   for (const row of rows) {
     if (!row.unit) continue;
     if (!byUnit.has(row.unit)) byUnit.set(row.unit, []);
     byUnit.get(row.unit).push(row);
   }
-  for (const list of byUnit.values()) {
-    list.sort((a, b) => {
-      const ta = parseStamp(a.checkedIn);
-      const tb = parseStamp(b.checkedIn);
-      // A row with no readable date sorts last, so it is never the first
-      // thing suggested for deletion.
-      if (!ta && !tb) return 0;
-      if (!ta) return 1;
-      if (!tb) return -1;
-      return ta - tb;
-    });
-  }
 
   const audited = [];
   const removals = [];
   const additions = [];
+  const edits = [];
+  const actions = [];
   const perUnit = [];
 
-  const units = new Set([...byUnit.keys(), ...countedMap.keys()]);
+  const units = new Set([...byUnit.keys(), ...foundMap.keys()]);
   for (const unit of [...units].sort()) {
-    const list = byUnit.get(unit) || [];
-    const expected = list.length;
-    const found = Number(countedMap.get(unit) || 0);
+    const list = byAge(byUnit.get(unit) || []);
+    const seen = codesOf(foundMap.get(unit));
     const where = foundIn.get(unit) || [];
+    const tag = (row) => ({ ...row, foundIn: where });
 
-    perUnit.push({ unit, expected, found, delta: found - expected, foundIn: where });
+    // The same matcher the phone ran at the end of the walk, so the sheet
+    // says exactly what the walker was shown.
+    const m = matchCodes(list.map((r) => r.courier), seen);
 
-    if (found >= expected) {
-      // Every row is accounted for; anything over is new to the system.
-      for (const row of list) audited.push({ ...row, foundIn: where });
-      if (found > expected) {
-        additions.push({ unit, count: found - expected, foundIn: where });
-      }
-    } else {
-      // Short. The oldest (expected - found) come off the system.
-      const short = expected - found;
-      list.forEach((row, i) => {
-        if (i < short) removals.push({ ...row, foundIn: where });
-        else audited.push({ ...row, foundIn: where });
-      });
+    for (const i of m.confirmed) audited.push(tag(list[i]));
+
+    for (const { at, from, to } of m.edits) {
+      edits.push({ ...tag(list[at]), from, to, filling: fillsABlank(from) });
+      actions.push({ kind: "edit", unit, from, to });
     }
+
+    for (const i of m.removed) {
+      removals.push(tag(list[i]));
+      const c = list[i].courier;
+      actions.push({ kind: "remove", unit, courier: c === UNKNOWN ? "O" : c });
+    }
+
+    const extra = new Map();
+    for (const code of m.added) {
+      extra.set(code, (extra.get(code) || 0) + 1);
+      actions.push({ kind: "add", unit, courier: code });
+    }
+    for (const [courier, count] of extra) {
+      additions.push({ unit, courier, count, foundIn: where });
+    }
+
+    perUnit.push({
+      unit,
+      expected: list.length,
+      found: seen.length,
+      delta: seen.length - list.length,
+      foundIn: where,
+    });
   }
 
   // Advisories. Neither changes the audit; both are worth a line on the
   // report because they are the things a human should glance at.
-  const aged = audited
+  const aged = [...audited, ...edits]
     .map((row) => ({ row, at: parseStamp(row.checkedIn) }))
     .filter(({ at }) => at && daysBetween(at, now) >= agedAfter)
     .map(({ row, at }) => ({ ...row, ageDays: daysBetween(at, now) }))
@@ -111,7 +147,7 @@ export function compare(rows, counted, options = {}) {
 
   // The flag and the notification text disagree often enough that the flag
   // cannot be trusted to find the fridge, so this is reported, not enforced.
-  const perishableDoubt = [...audited, ...removals].filter(
+  const perishableDoubt = [...audited, ...edits, ...removals].filter(
     (row) => !row.perishable && /perishable/i.test(row.notes || ""),
   );
 
@@ -119,36 +155,63 @@ export function compare(rows, counted, options = {}) {
     audited,
     removals,
     additions,
+    edits,
+    actions,
     perUnit,
-    diffs: perUnit.filter((u) => u.delta !== 0).map(({ unit, delta }) => ({ unit, delta })),
     aged,
     perishableDoubt,
     totals: {
       inSystem: rows.length,
-      counted: [...countedMap.values()].reduce((a, b) => a + Number(b || 0), 0),
+      counted: [...foundMap.values()].reduce((a, v) => a + codesOf(v).length, 0),
       audited: audited.length,
       removed: removals.length,
       added: additions.reduce((a, x) => a + x.count, 0),
+      corrected: edits.length,
       unitsOff: perUnit.filter((u) => u.delta !== 0).length,
     },
   };
 }
 
 /**
- * Rebuild the full picture from the typed code, which carries differences
- * only. The export supplies everything else, so the report comes out the same
- * as it would from a scan.
+ * Rebuild what the walk saw from the typed code, which carries only what
+ * differs. Starting from the export and applying the actions lands on a bag
+ * that compares to the same result, so the sheet comes out as it would from
+ * a scan.
  */
-export function applyDiffs(rows, diffs) {
-  const counted = new Map();
+export function applyActions(rows, actions) {
+  const found = new Map();
   for (const row of rows) {
     if (!row.unit) continue;
-    counted.set(row.unit, (counted.get(row.unit) || 0) + 1);
+    if (!found.has(row.unit)) found.set(row.unit, []);
+    found.get(row.unit).push(row.courier || UNKNOWN);
   }
-  for (const { unit, delta } of diffs || []) {
-    counted.set(unit, Math.max(0, (counted.get(unit) || 0) + delta));
+
+  const drop = (unit, code) => {
+    const list = found.get(unit);
+    if (!list) return false;
+    // An exact carrier first; failing that any parcel, so a code naming a
+    // carrier the export spells differently still takes one off.
+    let i = list.indexOf(code);
+    if (i < 0) i = list.length ? 0 : -1;
+    if (i < 0) return false;
+    list.splice(i, 1);
+    return true;
+  };
+
+  for (const a of actions || []) {
+    if (a.kind === "remove") drop(a.unit, a.courier);
+    else if (a.kind === "add") {
+      if (!found.has(a.unit)) found.set(a.unit, []);
+      found.get(a.unit).push(a.courier);
+    } else if (a.kind === "edit") {
+      drop(a.unit, a.from);
+      if (!found.has(a.unit)) found.set(a.unit, []);
+      found.get(a.unit).push(a.to);
+    }
   }
-  return counted;
+
+  for (const [unit, list] of [...found]) if (!list.length) found.delete(unit);
+  return found;
 }
 
 /** One line for the shift log. */
@@ -157,8 +220,16 @@ export function logLine(result, site) {
   const bits = [];
   if (t.removed) bits.push(`${t.removed} removed from the system`);
   if (t.added) bits.push(`${t.added} added`);
+  if (t.corrected) bits.push(`${t.corrected} carrier${t.corrected === 1 ? "" : "s"} corrected`);
   const tail = bits.length ? `${bits.join(", ")}.` : "everything matched.";
   return `Package room night audit completed${site ? ` at ${site}` : ""}. ${t.counted} packages checked; ${tail}`;
+}
+
+/** "Amazon to FedEx", or "set to FedEx" when the export never said. */
+export function editPhrase(edit) {
+  return edit.filling
+    ? `set to ${courierName(edit.to)}`
+    : `${courierName(edit.from)} to ${courierName(edit.to)}`;
 }
 
 /** Group rows by floor for the printed sheet, so it reads like the room. */

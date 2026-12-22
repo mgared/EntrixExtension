@@ -10,11 +10,11 @@
 // rather than to count what is actually there.
 
 import { PACKAGE_ROOM, WALK_URL } from "../../src/config/franklin-helper.js";
-import { readExport, tallyByUnit } from "./csv.js";
+import { readExport, bagByUnit } from "./csv.js";
 import {
-  packHandoff, newAuditId, buildDiffCode, readDiffCode, unpackResult, poolSections,
+  packHandoff, newAuditId, readActionCode, unpackResult, poolSections,
 } from "./payload.js";
-import { compare, applyDiffs, logLine } from "./compare.js";
+import { compare, applyActions, logLine } from "./compare.js";
 import { qrSvg, snapQrWidth, decodeQr } from "./qr.js";
 import { renderReport } from "./report.js";
 import { save, load, clear } from "./store.js";
@@ -155,7 +155,7 @@ async function screenHandoff() {
   setSteps(1);
   app.textContent = "";
 
-  const expected = tallyByUnit(state.placeable);
+  const expected = bagByUnit(state.placeable);
   const fragment = await packHandoff({
     id: state.id,
     site: state.site,
@@ -314,11 +314,11 @@ function panelCode(host) {
     feedback.textContent = "";
     const raw = input.value.trim();
     if (raw.split(/[\s,;]+/).filter(Boolean).length < 2) { go.disabled = true; return null; }
-    const read = readDiffCode(raw, state.id);
+    const read = readActionCode(raw, state.id);
     const note = el("div", `note ${read.ok ? "good" : "bad"}`);
     note.appendChild(el("p", null, read.ok
-      ? read.diffs.length
-        ? `Reads clean. ${read.diffs.length} unit${read.diffs.length === 1 ? "" : "s"} differ from the system.`
+      ? read.actions.length
+        ? `Reads clean. ${read.actions.length} change${read.actions.length === 1 ? "" : "s"} to make in Elevated OS.`
         : "Reads clean, and the walk found exactly what the system expected."
       : read.error));
     feedback.appendChild(note);
@@ -334,7 +334,7 @@ function panelCode(host) {
     const read = check();
     if (read?.ok) {
       finish({
-        counted: applyDiffs(state.placeable, read.diffs),
+        counted: applyActions(state.placeable, read.actions),
         auditor: whoInput.value.trim(),
         via: "code",
       });
@@ -516,9 +516,9 @@ async function acceptPayload(payload, via) {
     if (/different audit|not \w{4}/i.test(err.message || "")) throw err;
   }
 
-  const read = readDiffCode(text, state.id);
+  const read = readActionCode(text, state.id);
   if (!read.ok) throw new Error(read.error);
-  finish({ counted: applyDiffs(state.placeable, read.diffs), via });
+  finish({ counted: applyActions(state.placeable, read.actions), via });
 }
 
 /* ------------------------------------------------------------------ *

@@ -34,6 +34,7 @@
     --good-soft: #e9f4ec;
     --alert: #c0392b;
     --alert-soft: #fdeceb;
+    --flag: #9a6207;
     --radius: 14px;
     --bar: 60px;
   }
@@ -53,6 +54,7 @@
       --good-soft: #1a2a20;
       --alert: #f08379;
       --alert-soft: #331f1e;
+      --flag: #e0a650;
     }
   }
 
@@ -134,7 +136,7 @@
     /* Height is set outright rather than with aspect-ratio: at six columns
        on a narrow phone, a ratio wide enough to keep the touch target tall
        pushes the grid past the edge of the screen. */
-    position: relative; min-height: 56px;
+    position: relative; min-height: 64px;
     display: flex; align-items: center; justify-content: center;
     border-radius: 11px; border: 1px solid var(--rule); background: var(--paper);
     font-variant-numeric: tabular-nums; font-size: .95rem; font-weight: 600;
@@ -145,8 +147,8 @@
     font-weight: 700;
   }
   .cell .n {
-    position: absolute; right: 4px; bottom: 3px;
-    font-size: .74rem; font-weight: 700; opacity: .92;
+    position: absolute; left: 6px; top: 3px;
+    font-size: .72rem; font-weight: 700; opacity: .9;
   }
   /* Top right, away from where the digits sit, so it never covers the unit
      number it belongs to. */
@@ -157,14 +159,61 @@
     font-size: 1rem; font-weight: 700; line-height: 1;
     display: none; align-items: center; justify-content: center;
   }
-  .cell .n { left: 5px; right: auto; }
-  /* Drop the number a touch once the corner button appears, so the two
-     never sit on top of each other. */
-  .cell[data-n]:not([data-n="0"]) .label { transform: translateY(4px); }
   .cell[data-n]:not([data-n="0"]) .minus { display: flex; }
   .cell:active { transform: scale(.95); }
   .cell.bump { animation: bump .18s; }
   @keyframes bump { 50% { transform: scale(1.09); } }
+
+  /* One pip per parcel, in its carrier's colour, so a glance at the grid
+     says what is recorded without opening anything. They sit along the
+     bottom edge and wrap rather than squeeze, because a unit holding ten
+     would otherwise push them down to invisible slivers. */
+  .cell .pips {
+    position: absolute; left: 0; right: 0; bottom: 5px;
+    display: flex; flex-wrap: wrap-reverse; justify-content: center;
+    align-content: flex-end; gap: 2px; padding: 0 4px; pointer-events: none;
+  }
+  .cell .pip {
+    width: 7px; height: 7px; border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .55);
+  }
+  .cell[data-n]:not([data-n="0"]) .label { transform: translateY(3px); }
+
+  /* ---------- the carrier sheet ---------- */
+  body.sheeting { overflow: hidden; }
+  .sheet {
+    position: fixed; inset: 0; z-index: 40;
+    background: rgba(0, 0, 0, .45);
+    display: flex; align-items: flex-end; justify-content: center;
+    animation: fade .14s ease-out;
+  }
+  @keyframes fade { from { opacity: 0; } }
+  .sheetcard {
+    width: 100%; max-width: 560px;
+    background: var(--paper); border-radius: 20px 20px 0 0;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 40px rgba(0, 0, 0, .3);
+    animation: rise .18s cubic-bezier(.2, .8, .3, 1);
+  }
+  @keyframes rise { from { transform: translateY(14%); } }
+  .sheetcard h2 { margin: 0; font-size: 1.25rem; }
+  .sheetlede { margin: 2px 0 14px; color: var(--ink-faint); font-size: .9rem; }
+
+  /* Two columns of three: six tiles, all inside thumb reach, none so small
+     that a cold hand in a package room misses one. */
+  .carriers { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-bottom: 12px; }
+  .carrier {
+    position: relative; min-height: 62px; border: none; border-radius: 13px;
+    background: var(--tint); color: var(--ink);
+    font-size: 1.02rem; font-weight: 700; letter-spacing: .01em;
+    display: flex; align-items: center; justify-content: center; padding: 0 10px;
+  }
+  .carrier:active { transform: scale(.96); }
+  .carrier .cbadge {
+    position: absolute; top: 6px; right: 9px;
+    font-size: .78rem; font-weight: 700; opacity: .85;
+  }
+  button.ghost { background: transparent; color: var(--ink-faint); border: 1px solid var(--rule); }
 
   .totals {
     display: flex; justify-content: space-between; align-items: baseline;
@@ -177,12 +226,13 @@
   .row > * { flex: 1; }
 
   /* ---------- the result ---------- */
-  .score { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 16px; }
-  .score div { background: var(--sunk); border: 1px solid var(--rule); border-radius: 12px; padding: 12px 10px; text-align: center; }
+  .score { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 16px; }
+  .score div { background: var(--sunk); border: 1px solid var(--rule); border-radius: 12px; padding: 12px 6px; text-align: center; }
   .score b { display: block; font-size: 1.7rem; font-variant-numeric: tabular-nums; line-height: 1.15; }
-  .score span { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint); }
+  .score span { font-size: .64rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint); }
   .score .rm b { color: var(--alert); }
   .score .ad b { color: var(--accent); }
+  .score .ed b { color: var(--flag); }
 
   .code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -198,6 +248,7 @@
   table.diff td { padding: 7px 4px; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
   table.diff td.rm { color: var(--alert); font-weight: 600; }
   table.diff td.ad { color: var(--accent); font-weight: 600; }
+  table.diff td.ed { color: var(--flag); font-weight: 600; }
   input[type="text"] {
     font: inherit; width: 100%; padding: 12px 14px; border-radius: 11px;
     border: 1px solid var(--rule); background: var(--sunk); color: var(--ink);
@@ -215,7 +266,8 @@
 <main id="app"></main>
 
 <script type="module">
-import { unpackHandoff, buildDiffCode, packResult, encodeTally } from "./payload.js";
+import { unpackHandoff, buildActionCode, packResult, encodeBag } from "./payload.js";
+import { COURIERS, courierName, matchCodes } from "./couriers.js";
 import { qrSvg, snapQrWidth } from "./qr.js";
 
 const app = document.getElementById("app");
@@ -253,35 +305,126 @@ function recall(id) {
 const unitKey = (floor, n) => `${String(floor).padStart(2, "0")}${String(n).padStart(2, "0")}`;
 const unitLabel = (floor, n) => `${floor}${String(n).padStart(2, "0")}`;
 
-const countAt = (sectionId, unit) => walk.counts[sectionId]?.[unit] || 0;
+/* What is recorded at a spot is a string of carrier codes, one per parcel:
+   "AAF" is two Amazon and a FedEx. The count is its length. */
+const codesAt = (sectionId, unit) => walk.counts[sectionId]?.[unit] || "";
+const countAt = (sectionId, unit) => codesAt(sectionId, unit).length;
 
-function bump(sectionId, unit, by) {
+/** Record one more parcel at a spot, with the carrier the walker picked. */
+function addOne(sectionId, unit, code) {
   const box = (walk.counts[sectionId] ||= {});
-  const next = Math.max(0, (box[unit] || 0) + by);
+  box[unit] = (box[unit] || "") + code;
+  remember();
+}
+
+/** Take one back off. Named carrier if given, otherwise the last recorded. */
+function removeOne(sectionId, unit, code) {
+  const box = walk.counts[sectionId];
+  const have = box?.[unit];
+  if (!have) return;
+  const at = code ? have.lastIndexOf(code) : have.length - 1;
+  if (at < 0) return;
+  const next = have.slice(0, at) + have.slice(at + 1);
   if (next) box[unit] = next;
   else delete box[unit];
   remember();
 }
 
 const sectionTotal = (sectionId) =>
-  Object.values(walk.counts[sectionId] || {}).reduce((a, b) => a + b, 0);
+  Object.values(walk.counts[sectionId] || {}).reduce((a, s) => a + s.length, 0);
 
 const floorTotal = (sectionId, floor) =>
   Object.entries(walk.counts[sectionId] || {})
     .filter(([u]) => Number(u.slice(0, 2)) === floor)
-    .reduce((a, [, n]) => a + n, 0);
+    .reduce((a, [, s]) => a + s.length, 0);
 
 const grandTotal = () =>
   Object.keys(walk.counts).reduce((a, id) => a + sectionTotal(id), 0);
 
 /** Everything counted, pooled by unit. The shelves do not have to agree with
-    the system about where a package lives, only how many there are. */
+    the system about where a package lives, only what is there. */
 function pooled() {
   const out = new Map();
   for (const box of Object.values(walk.counts)) {
-    for (const [unit, n] of Object.entries(box)) out.set(unit, (out.get(unit) || 0) + n);
+    for (const [unit, s] of Object.entries(box)) {
+      out.set(unit, (out.get(unit) || "") + s);
+    }
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ *
+ * Picking the carrier
+ *
+ * A sheet rather than a dialog, so the six targets sit at the bottom of the
+ * screen where a thumb already is. The same sheet does the taking-off, with
+ * only the carriers actually recorded shown, which is the one way to undo a
+ * parcel in the middle of a stack without clearing the rest.
+ * ------------------------------------------------------------------ */
+let sheetOpen = null;
+
+function closeSheet() {
+  if (!sheetOpen) return;
+  sheetOpen.remove();
+  sheetOpen = null;
+  document.body.classList.remove("sheeting");
+}
+
+/**
+ * @param title   what is being counted, e.g. "Unit 415"
+ * @param choices [{ code, name, tint, ink, badge }]
+ * @param onPick  called with the code, or null if dismissed
+ */
+function openSheet(title, lede, choices, onPick) {
+  closeSheet();
+  document.body.classList.add("sheeting");
+
+  const wrap = el("div", "sheet");
+  const card = el("div", "sheetcard");
+  card.appendChild(el("h2", null, title));
+  if (lede) card.appendChild(el("p", "sheetlede", lede));
+
+  const grid = el("div", "carriers");
+  for (const c of choices) {
+    const b = el("button", "carrier");
+    b.style.setProperty("--tint", c.tint);
+    b.style.setProperty("--ink", c.ink);
+    b.setAttribute("aria-label", c.name);
+    b.appendChild(el("span", "cname", c.name));
+    if (c.badge) b.appendChild(el("span", "cbadge", c.badge));
+    b.addEventListener("click", () => { closeSheet(); onPick(c.code); });
+    grid.appendChild(b);
+  }
+  card.appendChild(grid);
+
+  const cancel = el("button", "wide ghost", "Cancel");
+  cancel.addEventListener("click", () => { closeSheet(); onPick(null); });
+  card.appendChild(cancel);
+
+  // A tap on the dimmed area behind the card is a cancel, as everywhere else.
+  wrap.addEventListener("click", (e) => {
+    if (e.target === wrap) { closeSheet(); onPick(null); }
+  });
+
+  wrap.appendChild(card);
+  document.body.appendChild(wrap);
+  sheetOpen = wrap;
+  // Focus the first tile so a hardware keyboard, if one is ever used, works.
+  grid.firstChild?.focus({ preventScroll: true });
+}
+
+const askCarrier = (unitText, onPick) =>
+  openSheet(`Unit ${unitText}`, "Which carrier is it?", COURIERS, onPick);
+
+function askWhichToRemove(unitText, codes, onPick) {
+  const counts = new Map();
+  for (const c of codes) counts.set(c, (counts.get(c) || 0) + 1);
+  const choices = COURIERS.filter((c) => counts.has(c.code)).map((c) => ({
+    ...c,
+    badge: counts.get(c.code) > 1 ? `\u00d7${counts.get(c.code)}` : "",
+  }));
+  if (choices.length === 1) { onPick(choices[0].code); return; }
+  openSheet(`Unit ${unitText}`, "Take which one off?", choices, onPick);
 }
 
 /* ------------------------------------------------------------------ *
@@ -472,25 +615,53 @@ function screenGridInto(host, section, floor) {
     const badge = el("span", "n");
     cell.appendChild(badge);
 
+    // The carriers recorded here, as a row of coloured pips under the number.
+    const pips = el("span", "pips");
+    cell.appendChild(pips);
+
+    const draw = () => {
+      const codes = codesAt(section.id, unit);
+      cell.dataset.n = String(codes.length);
+      badge.textContent = codes.length > 1 ? `\u00d7${codes.length}` : "";
+      pips.textContent = "";
+      for (const code of codes) {
+        const dot = el("i", "pip");
+        const c = COURIERS.find((x) => x.code === code);
+        dot.style.background = c ? c.tint : "#888";
+        dot.title = courierName(code);
+        pips.appendChild(dot);
+      }
+    };
+
     const paint = () => {
-      const n2 = countAt(section.id, unit);
-      cell.dataset.n = String(n2);
-      badge.textContent = n2 > 1 ? `\u00d7${n2}` : "";
+      draw();
       cell.classList.remove("bump");
       void cell.offsetWidth;
       cell.classList.add("bump");
       refresh();
     };
 
+    const takeOne = () => {
+      const codes = codesAt(section.id, unit);
+      if (!codes) return;
+      askWhichToRemove(unitLabel(floor, n), codes.split(""), (code) => {
+        if (!code) return;
+        removeOne(section.id, unit, code);
+        paint();
+      });
+    };
+
     cell.addEventListener("click", (e) => {
       if (e.target === minus) return;
-      bump(section.id, unit, +1);
-      paint();
+      askCarrier(unitLabel(floor, n), (code) => {
+        if (!code) return;
+        addOne(section.id, unit, code);
+        paint();
+      });
     });
     minus.addEventListener("click", (e) => {
       e.stopPropagation();
-      bump(section.id, unit, -1);
-      paint();
+      takeOne();
     });
 
     // Long press takes one off too, for anyone who expects it to.
@@ -499,10 +670,9 @@ function screenGridInto(host, section, floor) {
     cell.addEventListener("pointerdown", () => {
       timer = setTimeout(() => {
         timer = null;
-        bump(section.id, unit, -1);
-        paint();
         navigator.vibrate?.(14);
         cell.dataset.longPressed = "1";
+        takeOne();
       }, 480);
     });
     cell.addEventListener("pointerup", () => {
@@ -516,7 +686,7 @@ function screenGridInto(host, section, floor) {
     for (const type of ["pointerleave", "pointercancel"]) cell.addEventListener(type, cancel);
     cell.addEventListener("contextmenu", (e) => e.preventDefault());
 
-    badge.textContent = countAt(section.id, unit) > 1 ? `\u00d7${countAt(section.id, unit)}` : "";
+    draw();
     grid.appendChild(cell);
   }
 
@@ -578,21 +748,41 @@ async function screenResult() {
   app.textContent = "";
 
   const found = pooled();
-  const diffs = [];
-  for (const unit of new Set([...plan.expected.keys(), ...found.keys()])) {
-    const delta = (found.get(unit) || 0) - (plan.expected.get(unit) || 0);
-    if (delta !== 0) diffs.push({ unit, delta, was: plan.expected.get(unit) || 0, now: found.get(unit) || 0 });
-  }
-  diffs.sort((a, b) => a.unit.localeCompare(b.unit));
+  const actions = [];
+  const lines = [];
 
-  const removed = diffs.filter((d) => d.delta < 0).reduce((a, d) => a - d.delta, 0);
-  const added = diffs.filter((d) => d.delta > 0).reduce((a, d) => a + d.delta, 0);
+  // The same matcher the desk runs when it reads the code back, so what is
+  // shown here and what gets printed cannot disagree.
+  for (const unit of [...new Set([...plan.expected.keys(), ...found.keys()])].sort()) {
+    const expected = (plan.expected.get(unit) || []).join("").split("").filter(Boolean);
+    const seen = String(found.get(unit) || "").split("").filter(Boolean);
+    const m = matchCodes(expected, seen);
+
+    for (const { from, to } of m.edits) {
+      actions.push({ kind: "edit", unit, from, to });
+      lines.push({ unit, kind: "edit", what: `${courierName(from)} \u2192 ${courierName(to)}` });
+    }
+    for (const i of m.removed) {
+      const c = expected[i] === "X" ? "O" : expected[i];
+      actions.push({ kind: "remove", unit, courier: c });
+      lines.push({ unit, kind: "rm", what: courierName(expected[i]) });
+    }
+    for (const c of m.added) {
+      actions.push({ kind: "add", unit, courier: c });
+      lines.push({ unit, kind: "ad", what: courierName(c) });
+    }
+  }
+
+  const removed = actions.filter((a) => a.kind === "remove").length;
+  const added = actions.filter((a) => a.kind === "add").length;
+  const corrected = actions.filter((a) => a.kind === "edit").length;
 
   const score = el("div", "score");
   for (const [n, label, cls] of [
     [grandTotal(), "counted", ""],
-    [removed, "to remove", "rm"],
-    [added, "to add", "ad"],
+    [removed, "remove", "rm"],
+    [added, "add", "ad"],
+    [corrected, "relabel", "ed"],
   ]) {
     const box = el("div", cls);
     box.appendChild(el("b", null, String(n)));
@@ -601,7 +791,7 @@ async function screenResult() {
   }
   app.appendChild(score);
 
-  const code = buildDiffCode(plan.id, diffs.map(({ unit, delta }) => ({ unit, delta })));
+  const code = buildActionCode(plan.id, actions);
 
   const codePanel = el("div", "panel");
   codePanel.appendChild(el("h2", null, "Type this at the desk"));
@@ -620,22 +810,21 @@ async function screenResult() {
   codePanel.appendChild(copy);
   app.appendChild(codePanel);
 
-  if (diffs.length) {
+  if (lines.length) {
     const table = el("table", "diff");
     const head = el("tr");
-    for (const h of ["Unit", "System", "Found", ""]) head.appendChild(el("th", null, h));
+    for (const h of ["Unit", "Carrier", ""]) head.appendChild(el("th", null, h));
     table.appendChild(head);
-    for (const d of diffs) {
+    const WORD = { rm: "take off", ad: "put on", edit: "relabel" };
+    for (const d of lines) {
       const tr = el("tr");
       tr.appendChild(el("td", null, `${Number(d.unit.slice(0, 2))}${d.unit.slice(2)}`));
-      tr.appendChild(el("td", null, String(d.was)));
-      tr.appendChild(el("td", null, String(d.now)));
-      tr.appendChild(el("td", d.delta < 0 ? "rm" : "ad",
-        `${d.delta > 0 ? "+" : ""}${d.delta}`));
+      tr.appendChild(el("td", null, d.what));
+      tr.appendChild(el("td", d.kind === "edit" ? "ed" : d.kind, WORD[d.kind]));
       table.appendChild(tr);
     }
     const panel = el("div", "panel");
-    panel.appendChild(el("h2", null, "Where it differs"));
+    panel.appendChild(el("h2", null, "What to change"));
     panel.appendChild(table);
     app.appendChild(panel);
   } else {
@@ -651,7 +840,7 @@ async function screenResult() {
     startedAt: walk.startedAt,
     finishedAt: walk.finishedAt,
     sections: Object.fromEntries(
-      Object.entries(walk.counts).map(([id, box]) => [id, encodeTally(box)]),
+      Object.entries(walk.counts).map(([id, box]) => [id, encodeBag(box)]),
     ),
   });
 

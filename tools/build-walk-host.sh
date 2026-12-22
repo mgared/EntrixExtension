@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assembles the four files the package-room walking page needs on a static host.
+# Assembles the five files the package-room walking page needs on a static host.
 #
 # The page lives in the extension as docs/audit/walk.html, but a phone cannot
 # open a chrome-extension:// address, so it has to be served over https too.
@@ -24,6 +24,7 @@ mkdir -p "$out/vendor"
 # no file name on the end.
 cp "$src/walk.html"                  "$out/index.html"
 cp "$src/payload.js"                 "$out/payload.js"
+cp "$src/couriers.js"                "$out/couriers.js"
 cp "$src/qr.js"                      "$out/qr.js"
 cp "$src/vendor/qrcode-generator.js" "$out/vendor/qrcode-generator.js"
 
@@ -35,12 +36,13 @@ cat > "$out/README.txt" <<'TXT'
 The package room walking page
 =============================
 
-Four files. Put them on any static host, keeping the vendor/ folder, so that
+Five files. Put them on any static host, keeping the vendor/ folder, so that
 index.html answers at the address you want, then set that address as WALK_URL
 in src/config/franklin-helper.js in the extension and reload the extension.
 
   index.html                    the page itself
   payload.js                    reads the link, writes the result code
+  couriers.js                   the carrier list and the matching rule
   qr.js                         draws the result QR code
   vendor/qrcode-generator.js    the QR encoder (MIT, Kazuhiko Arase)
 
