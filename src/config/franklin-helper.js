@@ -473,7 +473,15 @@ export const AUDIT_URL = "docs/audit.html";
 //
 // Leave it empty and the audit page explains what to do instead of pretending
 // the hand-off works.
-export const WALK_URL = "";
+//
+// Hosted on entrixadmin.com, which is Firebase Hosting serving a Vite build.
+// The four files come from ./tools/build-walk-host.sh and go in that project's
+// public/walk/ folder, so the build copies them to dist/walk/ untouched. The
+// site rewrites unmatched paths to its own index.html, but Firebase serves a
+// real file before it considers a rewrite, so /walk/ reaches this page and not
+// the admin app. Keep the trailing slash: the page loads its two modules by
+// relative path.
+export const WALK_URL = "https://entrixadmin.com/walk/";
 
 // The package room as it is actually laid out, in the order someone walks it.
 //

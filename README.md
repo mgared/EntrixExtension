@@ -149,19 +149,45 @@ the same way and pointing `AUDIT_URL` at the page.
 
 **This is the one step that is not just installing the extension.** A
 phone cannot open a `chrome-extension://` page, so `docs/audit/walk.html`
-has to sit at an `https://` address. Put these four files on any static
-host, keeping the layout:
+has to sit at an `https://` address. Run
 
 ```
-walk.html
+./tools/build-walk-host.sh
+```
+
+which assembles the four files it needs into `build/walk-host/`, with
+`walk.html` renamed `index.html` so the folder answers at its own address:
+
+```
+index.html
 payload.js
 qr.js
 vendor/qrcode-generator.js
 ```
 
-Then set `WALK_URL` in `src/config/franklin-helper.js` to the address of
-`walk.html`. Until it is set, the audit page says so rather than drawing a
-code that goes nowhere; the typed-code and upload paths still work.
+Copy that folder's contents to the host, then set `WALK_URL` in
+`src/config/franklin-helper.js` to the address it answers at. Until it is
+set, the audit page says so rather than drawing a code that goes nowhere.
+
+#### On entrixadmin.com, where it lives now
+
+That site is Firebase Hosting serving a Vite build, so the folder goes in
+the Vite project's `public/walk/` and the build copies it to `dist/walk/`
+untouched:
+
+```
+cp -r build/walk-host/. <vite project>/public/walk/
+cd <vite project> && npm run build && firebase deploy --only hosting
+```
+
+The site rewrites every unmatched path to its own `index.html`, which looks
+like it would swallow `/walk/`, but Firebase serves a real file before it
+considers a rewrite, so the walking page wins and the admin app is left
+alone. `WALK_URL` keeps its trailing slash, because the page loads its two
+modules by relative path.
+
+Re-run the build script and redeploy after any change to `walk.html`,
+`payload.js` or `qr.js`. Nothing else in the extension needs the host.
 
 **Nothing about any building goes on that host.** The floors, the unit
 ranges, the section names and the counts all travel in the part of the
@@ -257,4 +283,5 @@ docs/audit/compare.js             shelves against the system
 docs/audit/report.js              the printable sheet
 docs/audit/qr.js                  QR in and out, over the vendored pair
 docs/audit/vendor/                qrcode-generator (MIT), jsQR (Apache-2.0)
+tools/build-walk-host.sh          packs the phone half for the static host
 ```
