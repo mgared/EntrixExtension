@@ -57,6 +57,29 @@ connection or a locked screen does not lose the walk. That never leaves the
 phone either.
 TXT
 
+# Deploy config for Firebase Hosting, written beside the folder rather than
+# inside it, so what gets uploaded stays four files and a README. Only used
+# if the page goes up as its own Hosting site; harmless otherwise.
+parent="$(dirname "$out")"
+leaf="$(basename "$out")"
+cat > "$parent/firebase.json" <<JSON
+{
+  "hosting": {
+    "site": "ora-walk",
+    "public": "$leaf",
+    "ignore": ["firebase.json", "**/.*", "**/README.txt"]
+  }
+}
+JSON
+cat > "$parent/.firebaserc" <<JSON
+{
+  "projects": {
+    "default": "entrix-30a48"
+  }
+}
+JSON
+
 files=$(cd "$out" && find . -type f | sort | sed 's|^\./||')
 echo "Built $out"
 echo "$files" | sed 's/^/  /'
+echo "Deploy config beside it: firebase.json, .firebaserc"

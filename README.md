@@ -169,10 +169,16 @@ Copy that folder's contents to the host, then set `WALK_URL` in
 `src/config/franklin-helper.js` to the address it answers at. Until it is
 set, the audit page says so rather than drawing a code that goes nowhere.
 
-#### On entrixadmin.com, where it lives now
+#### On Firebase, under the entrix-30a48 project
 
-That site is Firebase Hosting serving a Vite build, so the folder goes in
-the Vite project's `public/walk/` and the build copies it to `dist/walk/`
+entrixadmin.com is Firebase Hosting serving a Vite build, in the Firebase
+project `entrix-30a48`. Note that the Expo app in `EntrixReactNative/`
+shares that project for Cloud Functions but is **not** what serves the
+site: its `firebase.json` has no `hosting` block. The Vite source lives
+somewhere else.
+
+**As a path on the existing site.** Needs the Vite project. The folder
+goes in its `public/walk/`, and the build copies it to `dist/walk/`
 untouched:
 
 ```
@@ -183,11 +189,23 @@ cd <vite project> && npm run build && firebase deploy --only hosting
 The site rewrites every unmatched path to its own `index.html`, which looks
 like it would swallow `/walk/`, but Firebase serves a real file before it
 considers a rewrite, so the walking page wins and the admin app is left
-alone. `WALK_URL` keeps its trailing slash, because the page loads its two
-modules by relative path.
+alone. Then `WALK_URL` is `https://entrixadmin.com/walk/`, trailing slash
+included, because the page loads its two modules by relative path.
 
-Re-run the build script and redeploy after any change to `walk.html`,
-`payload.js` or `qr.js`. Nothing else in the extension needs the host.
+**As its own Hosting site.** Needs no source at all, and cannot disturb
+entrixadmin.com. Add a site named `ora-walk` to the same project, then
+deploy from `build/`, where the script leaves a ready `firebase.json` and
+`.firebaserc` beside the folder:
+
+```
+cd build && firebase deploy --only hosting:ora-walk
+```
+
+Then `WALK_URL` is `https://ora-walk.web.app/`.
+
+Either way, re-run the build script and redeploy after any change to
+`walk.html`, `payload.js` or `qr.js`. Nothing else in the extension needs
+the host.
 
 **Nothing about any building goes on that host.** The floors, the unit
 ranges, the section names and the counts all travel in the part of the
