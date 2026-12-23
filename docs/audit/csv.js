@@ -4,6 +4,8 @@
 // page and parsed in memory, because it carries resident names and unit
 // numbers and there is no reason for any of that to leave the machine.
 
+import { normalizeCourier, UNKNOWN } from "./couriers.js";
+
 /**
  * Split CSV text into rows of fields.
  *
@@ -163,6 +165,9 @@ export function readExport(text, room) {
       notes: at(cells, "notes"),
     };
     row.unit = normalizeUnit(row.unitRaw);
+    // The one-letter code is what the comparison works in; `carrier` keeps the
+    // export's own wording, so a sheet can say "OnTrac" rather than "Other".
+    row.courier = normalizeCourier(row.carrier);
     return row;
   });
 
@@ -190,12 +195,20 @@ export function readExport(text, room) {
   };
 }
 
-/** unit -> how many packages the system says are here. */
-export function tallyByUnit(rows) {
+/**
+ * unit -> the carrier of each package the system says is here, as codes.
+ *
+ * This is what travels to the phone. It is the tally plus one letter per
+ * package, which is all the comparison needs to tell "two parcels, one of
+ * them FedEx" from "two parcels, both Amazon".
+ */
+export function bagByUnit(rows) {
   const out = new Map();
   for (const row of rows) {
     if (!row.unit) continue;
-    out.set(row.unit, (out.get(row.unit) || 0) + 1);
+    if (!out.has(row.unit)) out.set(row.unit, []);
+    out.get(row.unit).push(row.courier || UNKNOWN);
   }
+  for (const list of out.values()) list.sort();
   return out;
 }

@@ -5,7 +5,8 @@
 // is built with textContent rather than markup, because resident names come
 // out of a file and do not belong anywhere near innerHTML.
 
-import { byFloor } from "./compare.js";
+import { byFloor, editPhrase } from "./compare.js";
+import { courierName } from "./couriers.js";
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -93,6 +94,7 @@ export function renderReport(host, data) {
   tally(t.audited, "confirmed", t.audited ? "ok" : null);
   tally(t.removed, "to remove", t.removed ? "remove" : null);
   tally(t.added, "to add", t.added ? "add" : null);
+  tally(t.corrected, "to relabel", t.corrected ? "edit" : null);
   head.appendChild(tallies);
   host.appendChild(head);
 
@@ -100,10 +102,10 @@ export function renderReport(host, data) {
   const work = el("div", "card");
   work.appendChild(el("h2", null, "What to change in Elevated OS"));
 
-  if (!t.removed && !t.added) {
+  if (!t.removed && !t.added && !t.corrected) {
     const good = el("div", "note good");
     good.appendChild(el("p", null,
-      "Nothing to change. Every package in the system was found, and nothing was on the shelves that the system did not already know about."));
+      "Nothing to change. Every package in the system was found, each with the carrier the system expected, and nothing was on the shelves it did not already know about."));
     work.appendChild(good);
   }
 
@@ -114,6 +116,34 @@ export function renderReport(host, data) {
     work.appendChild(rowTable(result.removals, { showWhere: false }));
   }
 
+  if (t.corrected) {
+    work.appendChild(el("h3", null, `Change the carrier (${t.corrected})`));
+    work.appendChild(el("p", "tight",
+      "The package is on the shelf and the count is right, but the label does not match the row. Edit the carrier on these rather than deleting and re-adding them: deleting would reset the check-in date, and the sheet above depends on that date to tell you what has been sitting too long."));
+    const table = el("table");
+    const thead = el("thead");
+    const hr = el("tr");
+    for (const [label, cls] of [["Unit", "num"], ["Resident", ""], ["Checked in", "num"], ["ID", "num"], ["Change to", ""]]) {
+      hr.appendChild(el("th", cls, label));
+    }
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    const tbody = el("tbody");
+    for (const row of result.edits) {
+      const tr = el("tr");
+      tr.appendChild(el("td", "num unit", row.unit || ""));
+      tr.appendChild(el("td", "who", row.resident || ""));
+      tr.appendChild(el("td", "num", shortStamp(row.checkedIn)));
+      tr.appendChild(el("td", "num", row.id || ""));
+      const cell = el("td");
+      cell.appendChild(el("span", "badge edit", editPhrase(row)));
+      tr.appendChild(cell);
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    work.appendChild(table);
+  }
+
   if (t.added) {
     work.appendChild(el("h3", null, `Add to the system (${t.added})`));
     work.appendChild(el("p", "tight",
@@ -121,7 +151,7 @@ export function renderReport(host, data) {
     const table = el("table");
     const thead = el("thead");
     const hr = el("tr");
-    for (const [label, cls] of [["Unit", "num"], ["Floor", ""], ["How many", "num"], ["Found in", ""]]) {
+    for (const [label, cls] of [["Unit", "num"], ["Floor", ""], ["Carrier", ""], ["How many", "num"], ["Found in", ""]]) {
       hr.appendChild(el("th", cls, label));
     }
     thead.appendChild(hr);
@@ -131,6 +161,7 @@ export function renderReport(host, data) {
       const tr = el("tr");
       tr.appendChild(el("td", "num unit", add.unit));
       tr.appendChild(el("td", null, `${floorName(Number(add.unit.slice(0, 2)))} floor`));
+      tr.appendChild(el("td", null, courierName(add.courier)));
       tr.appendChild(el("td", "num", String(add.count)));
       tr.appendChild(el("td", null, whereText(add.foundIn) || "Not recorded"));
       tbody.appendChild(tr);
@@ -179,10 +210,13 @@ export function renderReport(host, data) {
   const roll = el("div", "card");
   roll.appendChild(el("h2", null, "Every package in the export"));
   roll.appendChild(el("p", null,
-    "Grouped by floor so it reads in the same order as the room. A tick means it was found on the walk."));
+    "Grouped by floor so it reads in the same order as the room. A tick means it was found on the walk, with the carrier the system expected."));
 
-  const everything = [...result.audited.map((r) => ({ ...r, gone: false })),
-    ...result.removals.map((r) => ({ ...r, gone: true }))];
+  const everything = [
+    ...result.audited.map((r) => ({ ...r, gone: false })),
+    ...result.edits.map((r) => ({ ...r, gone: false, relabel: editPhrase(r) })),
+    ...result.removals.map((r) => ({ ...r, gone: true })),
+  ];
   for (const group of byFloor(everything)) {
     const heading = el("h3", "floor-head", `${floorName(group.floor)} floor `);
     const count = group.rows.filter((r) => !r.gone).length;
@@ -219,12 +253,18 @@ function rowTable(rows, { showWhere = false, showState = false, where = () => ""
     tr.appendChild(el("td", "num unit", row.unit || row.unitRaw || ""));
     tr.appendChild(el("td", "who", row.resident || ""));
     tr.appendChild(el("td", "num", shortStamp(row.checkedIn)));
-    tr.appendChild(el("td", null, row.carrier || ""));
+    const carrier = el("td");
+    carrier.appendChild(el("span", null, row.carrier || "\u2013"));
+    if (row.relabel) carrier.appendChild(el("span", "was", ` \u2192 ${row.relabel.replace(/^.* to /, "")}`));
+    tr.appendChild(carrier);
     tr.appendChild(el("td", "num", row.id || ""));
     if (showWhere) tr.appendChild(el("td", null, where(row.foundIn)));
     if (showState) {
       const cell = el("td");
-      cell.appendChild(el("span", `badge ${row.gone ? "out" : "in"}`, row.gone ? "Removed" : "\u2713"));
+      const [cls, text] = row.gone ? ["out", "Removed"]
+        : row.relabel ? ["edit", "Relabel"]
+        : ["in", "\u2713"];
+      cell.appendChild(el("span", `badge ${cls}`, text));
       tr.appendChild(cell);
     }
     tbody.appendChild(tr);
